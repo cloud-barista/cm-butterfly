@@ -583,6 +583,7 @@ defineExpose({
         v-if="showImport"
         type="button"
         class="file-btn"
+        data-testid="json-editor-import"
         title="Import JSON file"
         @click="triggerImport"
       >
@@ -592,6 +593,7 @@ defineExpose({
         v-if="showExport"
         type="button"
         class="file-btn"
+        data-testid="json-editor-export"
         title="Export to JSON file"
         @click="handleExport"
       >
