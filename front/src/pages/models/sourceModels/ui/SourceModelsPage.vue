@@ -8,8 +8,18 @@ import { RecommendedSoftwareModel } from '@/widgets/models/recommendedSoftwareMo
 import { computed, reactive, ref } from 'vue';
 import { SimpleEditForm } from '@/widgets/layout';
 import { showErrorMessage, showSuccessMessage } from '@/shared/utils';
-import { useSourceModelStore, useUpdateSourceModel } from '@/entities';
+import { useSourceModelStore } from '@/entities';
+import {
+  describeModelError,
+  isObjectStorageModel,
+  modelStageOf,
+  updateModelInfo,
+} from '@/entities/migrationModel';
 import { GuidedStepBanner } from '@/features/guidedSetup';
+import RecommendedObjectStorageModel from '@/widgets/models/recommendedObjectStorageModel/ui/RecommendedObjectStorageModel.vue';
+import CustomViewObjectStorageModel from '@/widgets/models/customViewObjectStorageModel/ui/CustomViewObjectStorageModel.vue';
+import { ObjectStorageBuckets } from '@/widgets/models/objectStorageBuckets';
+import type { IObjectStorageModel } from '@/entities/objectStorage/model/types';
 
 const pageName = 'Source Models';
 
@@ -17,10 +27,28 @@ const selectedSourceModelId = ref<string>('');
 const sourceModelName = ref<string>('');
 const recommendedModelList = ref<string>('infra'); // added: recommended model list type
 const sourceModelStore = useSourceModelStore();
-const resUpdateSourceModel = useUpdateSourceModel(null, null);
 const sourceModel = computed(() =>
   sourceModelStore.getSourceModelById(selectedSourceModelId.value),
 );
+// A source model is the read-only record of what was collected; only planning models are edited.
+const isPlanningModel = computed(() => {
+  if (!sourceModel.value) return false;
+  try {
+    return modelStageOf(sourceModel.value) === 'planning';
+  } catch {
+    return false;
+  }
+});
+// Object storage models share this list; their detail adds the buckets and their own windows.
+const isObjectStorage = computed(
+  () => !!sourceModel.value && isObjectStorageModel(sourceModel.value),
+);
+// The source model store types its entries for infra and software; an object storage entry
+// carries the object storage fields cm-damselfly returns.
+const objectStorageModel = computed(
+  () => sourceModel.value as unknown as IObjectStorageModel,
+);
+
 const mainTabState = reactive({
   activeTab: 'details',
   tabs: [
@@ -72,22 +100,17 @@ function handleUpdateSourceModel(e) {
   modalState.editModelModal.open = false;
   modalState.editModelModal.context.name = e.name;
   modalState.editModelModal.context.description = e.description;
-  console.log(sourceModel.value);
-  const requestBody = Object.assign({}, sourceModel.value, {
+  if (!sourceModel.value) return;
+  updateModelInfo(sourceModel.value, {
     userModelName: e.name,
     description: e.description,
-  });
-  resUpdateSourceModel
-    .execute({
-      pathParams: { id: selectedSourceModelId.value },
-      request: requestBody,
-    })
-    .then(res => {
-      showSuccessMessage('success', 'Successfully updated target model');
+  })
+    .then(() => {
+      showSuccessMessage('success', 'Successfully updated planning model');
       modalState.editModelModal.trigger = true;
     })
-    .catch(e => {
-      showErrorMessage('error', e.errorMsg);
+    .catch(err => {
+      showErrorMessage('error', describeModelError(err).message);
     });
 }
 </script>
@@ -112,8 +135,16 @@ function handleUpdateSourceModel(e) {
         <p-tab v-model="mainTabState.activeTab" :tabs="mainTabState.tabs">
           <template #details>
             <div class="tab-section-header">
-              <p>Source Model Information</p>
+              <p>
+                {{
+                  isPlanningModel
+                    ? 'Planning Model Information'
+                    : 'Source Model Information'
+                }}
+              </p>
               <p-button
+                v-if="isPlanningModel"
+                data-testid="source-detail-edit"
                 style-type="tertiary"
                 icon-left="ic_edit"
                 @click="modalState.editModelModal.open = true"
@@ -128,6 +159,10 @@ function handleUpdateSourceModel(e) {
               "
               @update:view-recommend-list-modal="handleRecommendedListModal"
               @update:recommended-model-list="handleRecommendedModelList"
+            />
+            <object-storage-buckets
+              v-if="isObjectStorage && sourceModel"
+              :model="objectStorageModel"
             />
           </template>
         </p-tab>
@@ -147,23 +182,44 @@ function handleUpdateSourceModel(e) {
       />
     </div>
     <div class="relative z-70">
+      <custom-view-object-storage-model
+        v-if="modalState.customViewJsonModal.open && isObjectStorage"
+        :model="objectStorageModel"
+        @update:close-modal="handleJsonModal"
+        @update:trigger="modalState.editModelModal.trigger = true"
+      />
       <custom-view-source-model
-        v-if="modalState.customViewJsonModal.open"
+        v-if="modalState.customViewJsonModal.open && !isObjectStorage"
         :source-model-name="sourceModelName"
         :source-model-id="selectedSourceModelId"
         @update:close-modal="handleJsonModal"
         @update:trigger="modalState.editModelModal.trigger = true"
       />
       <recommended-infra-model
-        v-if="modalState.viewRecommendedListModal.open && recommendedModelList === 'infra'"
+        v-if="
+          modalState.viewRecommendedListModal.open &&
+          recommendedModelList === 'infra'
+        "
         :source-model-name="sourceModelName"
         :source-model-id="selectedSourceModelId"
         @update:close-modal="handleRecommendedListModal"
       />
       <recommended-software-model
-        v-if="modalState.viewRecommendedListModal.open && recommendedModelList === 'software'"
+        v-if="
+          modalState.viewRecommendedListModal.open &&
+          recommendedModelList === 'software'
+        "
         :source-model-name="sourceModelName"
         :source-model-id="selectedSourceModelId"
+        @update:close-modal="handleRecommendedListModal"
+      />
+      <recommended-object-storage-model
+        v-if="
+          modalState.viewRecommendedListModal.open &&
+          recommendedModelList === 'objectStorage' &&
+          sourceModel
+        "
+        :source="objectStorageModel"
         @update:close-modal="handleRecommendedListModal"
       />
     </div>

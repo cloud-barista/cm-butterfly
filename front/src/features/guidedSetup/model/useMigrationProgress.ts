@@ -104,24 +104,10 @@ export const currentGuidedStep = computed(() =>
     : null,
 );
 
-/**
- * Did the call come back with something in it?
- *
- * Used where the question is "is there anything here at all", and the shape of the answer
- * is not ours to choose: one service answers a list, another answers a nested object of
- * the same facts. Counting only lists reads a full object as empty, which is how a
- * finished collection looked like no collection at all.
- */
-function hasContent(payload: any): boolean {
-  if (payload === null || payload === undefined) return false;
-  if (Array.isArray(payload)) return payload.length > 0;
-  if (typeof payload === 'object') return Object.keys(payload).length > 0;
-  return Boolean(payload);
-}
-
 function asArray(payload: any): any[] {
   if (Array.isArray(payload)) return payload;
-  if (payload && Array.isArray(payload.responseData)) return payload.responseData;
+  if (payload && Array.isArray(payload.responseData))
+    return payload.responseData;
   if (payload && Array.isArray(payload.data)) return payload.data;
   return [];
 }
@@ -188,7 +174,10 @@ async function anythingCollected(groups: any[]): Promise<boolean> {
       const payload = await post(GET_INFRA_INFO_SOURCE_GROUP, {
         pathParams: { sgId: id },
       });
-      if (hasContent(payload)) return true;
+      // What was collected is the list of servers. cm-honeybee 0.7.0 answers a group that has
+      // not been collected with `{ servers: null }` instead of refusing, and that object is
+      // not empty - so the list itself is what is counted, not the object around it.
+      if (asArray(payload?.servers).length > 0) return true;
     } catch (e: any) {
       // A refusal is a "no". Anything else - no reply, no status - is genuinely unknown.
       if (!e?.response?.status) throw e;
@@ -198,9 +187,9 @@ async function anythingCollected(groups: any[]): Promise<boolean> {
 }
 
 /** Steps 3 and 4 - the same call, told apart by which side of the migration it describes. */
-async function models(isTargetModel: boolean): Promise<any[]> {
+async function models(modelStage: 'source' | 'target'): Promise<any[]> {
   const payload = await post(GET_MODELS, {
-    pathParams: { isTargetModel: String(isTargetModel) },
+    queryParams: { modelStage },
   });
   return asArray(payload);
 }
@@ -267,7 +256,7 @@ export async function evaluateProgress(): Promise<void> {
       return;
     }
 
-    const sourceModels = await models(false);
+    const sourceModels = await models('source');
     found.sourceModels = sourceModels.length;
     facts.value = { ...found };
     if (sourceModels.length === 0) {
@@ -276,7 +265,7 @@ export async function evaluateProgress(): Promise<void> {
       return;
     }
 
-    const targetModels = await models(true);
+    const targetModels = await models('target');
     found.targetModels = targetModels.length;
     facts.value = { ...found };
     if (targetModels.length === 0) {

@@ -110,6 +110,26 @@ export function parseFieldReference(value: unknown): IFieldReference | null {
   return { task, path };
 }
 
+/**
+ * A reference typed by hand, in the one-line form cm-cicada reads.
+ *
+ * `task` passes that task's whole result and `task.$.path` one value of it; a value wrapped
+ * as `${task.$.path}` - the form a field stores - is accepted too. cm-cicada splits at the
+ * FIRST dot, so this does the same. It used to be two boxes, task and path, which read as
+ * "fill one of them" and made the whole-result case look like it needed a path as well.
+ */
+export function parseManualReference(text: string): {
+  task: string;
+  path: string;
+} {
+  let ref = text.trim();
+  const wrapped = /^\$\{([^}]*)\}$/.exec(ref);
+  if (wrapped) ref = wrapped[1].trim();
+  const dot = ref.indexOf('.');
+  if (dot < 0) return { task: ref, path: ref ? '$' : '' };
+  return { task: ref.slice(0, dot), path: ref.slice(dot + 1) };
+}
+
 /** Builds the stored value for a reference. Inverse of `parseFieldReference`. */
 export function buildFieldReference(reference: IFieldReference): string {
   return `\${${reference.task}.${reference.path}}`;

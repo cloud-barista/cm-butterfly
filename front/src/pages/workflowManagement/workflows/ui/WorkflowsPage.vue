@@ -119,6 +119,8 @@ const modalState = reactive({
 
   editModal: { open: false },
   workflowToolModal: { open: false },
+  // A new workflow started from the list - no target model behind it.
+  createWorkflow: { open: false },
   workflowJsonModal: { open: false },
 });
 
@@ -254,6 +256,7 @@ async function handleUpdateWorkflow(updatedData: object) {
         :selected-wf-id="selectedWorkflowId"
         @select-row="handleClickWorkflowId"
         @update:trigger="modalState.addWorkflow.updateTrigger()"
+        @create="modalState.createWorkflow.open = true"
       />
       <p v-if="!selectedWorkflowId" class="more-details">
         Select an item for more details.
@@ -331,6 +334,14 @@ async function handleUpdateWorkflow(updatedData: object) {
         :read-only="false"
         @update:close-modal="e => (modalState.workflowJsonModal.open = e)"
         @update:api="handleUpdateWorkflow"
+      />
+      <WorkflowEditor
+        v-if="modalState.createWorkflow.open"
+        tool-type="add"
+        wft-id=""
+        @update:close-modal="e => (modalState.createWorkflow.open = e)"
+        @update:trigger="modalState.addWorkflow.trigger = true"
+        @update:saved="handleSavedWorkflow"
       />
       <WorkflowEditor
         v-if="modalState.workflowToolModal.open"
