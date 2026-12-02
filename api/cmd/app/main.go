@@ -50,10 +50,8 @@ func main() {
 		// Optional: log request/response bodies
 	}))
 
-	// Health check endpoint (no auth required)
-	e.Any("/readyz", func(c echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]interface{}{"status": "OK"})
-	})
+	// Readiness endpoint (no auth required). 503 when the database is gone.
+	e.Any("/readyz", handler.NewReadyzHandler(handler.PingDatabase))
 
 	// Create handlers
 	authHandler := handler.NewAuthHandler(db)
