@@ -10,6 +10,8 @@ import { clone } from 'lodash';
 const sidebar = useSidebar();
 const route = useRoute();
 const dictionary = [
+  // Whole id: split by words, 'source' would match before 'sources'.
+  'cloudsources',
   'migration',
   'guide',
   'source',
@@ -24,11 +26,15 @@ const dictionary = [
   'templates',
   'task',
   'components',
+  'object',
+  'storages',
+  'storage',
   'workloads',
   'workload',
   'operations',
   'mci',
   'wls',
+  'develop',
 ];
 
 // tb-0.12.9 update (MCI→Infra) — keep the route name/menuId, only render the
@@ -37,6 +43,7 @@ const dictionary = [
 const breadcrumbDisplayRename: Record<string, string> = {
   mci: 'Infra',
   wls: 'Workloads',
+  cloudsources: 'Cloud Sources',
 };
 
 const { isCollapsed } = storeToRefs(sidebar);

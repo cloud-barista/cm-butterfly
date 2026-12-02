@@ -10,7 +10,7 @@
         class="btn-ref-add"
         draggable="true"
         :data-testid="`wf-field-ref-add-${referenceKey}`"
-        title="Take a value from an earlier task"
+        aria-label="Take a value from an earlier task"
         @click="$emit('reference', referenceKey, fieldSchema.type)"
         @dragstart="$emit('ref-drag-start', referenceKey, fieldSchema.type)"
         @dragend="$emit('ref-drag-end')"
@@ -31,6 +31,11 @@
             stroke-linecap="round"
           />
         </svg>
+        <span class="btn-ref-help" role="tooltip"
+          >Take a value from an earlier task. Opens the values the earlier tasks
+          return - pick one and it fills this field when the workflow
+          runs.</span
+        >
       </button>
       <label
         class="field-label"
@@ -147,7 +152,7 @@
             type="button"
             class="btn-ref-add"
             :data-testid="`wf-field-ref-add-${referenceKey}`"
-            title="Take this whole list from an earlier task"
+            aria-label="Take this whole list from an earlier task"
             @click="$emit('reference', referenceKey, 'array')"
           >
             <svg viewBox="0 0 16 16" class="ref-add-icon" aria-hidden="true">
@@ -166,6 +171,10 @@
                 stroke-linecap="round"
               />
             </svg>
+            <span class="btn-ref-help align-right" role="tooltip"
+              >Take this whole list from an earlier task. Pick a list from what
+              an earlier task returns.</span
+            >
           </button>
           <button
             v-if="!reference"
@@ -335,7 +344,7 @@
             type="button"
             class="btn-ref-add"
             :data-testid="`wf-field-ref-add-${referenceKey}`"
-            title="Take this whole object from an earlier task"
+            aria-label="Take this whole object from an earlier task"
             @click="$emit('reference', referenceKey, 'object')"
           >
             <svg viewBox="0 0 16 16" class="ref-add-icon" aria-hidden="true">
@@ -354,6 +363,10 @@
                 stroke-linecap="round"
               />
             </svg>
+            <span class="btn-ref-help align-right" role="tooltip"
+              >Take this whole object from an earlier task. Pick an object from
+              what an earlier task returns.</span
+            >
           </button>
         </div>
       </div>
@@ -1535,6 +1548,7 @@ export default defineComponent({
 
 /* --- value reference --- */
 .btn-ref-add {
+  position: relative;
   flex: none;
   border: 1px solid #c6c7f5;
   background: #eeeefc;
@@ -1546,6 +1560,39 @@ export default defineComponent({
 }
 .btn-ref-add:hover {
   background: #e2e2fa;
+}
+/* Shown at once on hover. The browser's own title took seconds to appear, so the
+   button read as an unexplained purple icon. Same look as the body-source help. */
+.btn-ref-help {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 240px;
+  padding: 7px 9px;
+  border: 1px solid #d8dbe4;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(17, 24, 39, 0.12);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #3d4655;
+  text-align: left;
+  white-space: normal;
+  cursor: default;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.btn-ref-help.align-right {
+  left: auto;
+  right: 0;
+}
+.btn-ref-add:hover .btn-ref-help,
+.btn-ref-add:focus-visible .btn-ref-help {
+  opacity: 1;
+  visibility: visible;
 }
 .btn-ref-add:active {
   cursor: grabbing;

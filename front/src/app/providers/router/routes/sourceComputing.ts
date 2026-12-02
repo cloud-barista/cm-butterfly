@@ -6,7 +6,7 @@ export const sourceComputingRoutes: RouteConfig[] = [
   {
     path: 'source-computing',
     name: SOURCE_COMPUTING_ROUTE._NAME,
-    component: { template: '<router-view/>' },
+    component: { template: '<router-view :key="$route.name"/>' },
     children: [
       {
         path: 'source-services',

@@ -131,13 +131,27 @@ Each row shows the field, its type, and an example where one is available.
 | **Value to be saved** | The reference that will be stored. This is what the workflow keeps |
 | **Type** | The type of the value you picked against the type of the field it is going into |
 | `Multiple` badge | The path can match more than one item, so a list may arrive |
-| **Enter a path directly** | For anything the list does not cover. Folded away until you need it |
+| **Enter a reference directly** | One box for the reference itself: `task_name` for the whole result, `task_name.$.path` for one value. Folded away until you need it |
 
 ### When a task shows no values
 
 Some tasks do not describe what they return — ones assembled by hand, and APIs
 whose successful response has no body. The list says so for that task, and you
-can enter a path directly instead.
+can enter a reference directly instead.
+
+### Entering a reference directly
+
+The box takes the reference in the same one-line form the engine reads, split
+at the first dot into the task name and the path in its result:
+
+| You type | What it means |
+| --- | --- |
+| `task_name` | that task's whole result |
+| `task_name.$.path` | one value of it |
+| `${task_name.$.path}` | the same, in the form a field stores it |
+
+**Value to be saved** shows what will be stored before you apply it. A text field
+in **Fill in fields** also accepts `${task_name.$.path}` typed straight into it.
 
 ### About the examples
 

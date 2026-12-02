@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { PDefinitionTable, PButton, PStatus } from '@cloudforet-test/mirinae';
+import DisabledReason from '@/shared/ui/DisabledReason/DisabledReason.vue';
+import {
+  PDefinitionTable,
+  PButton,
+  PStatus,
+  PTooltip,
+} from '@cloudforet-test/mirinae';
 import {
   computed,
   onBeforeMount,
@@ -8,7 +14,23 @@ import {
   watch,
   watchEffect,
 } from 'vue';
-import type { ISourceConnectionOutcome } from '@/entities/sourceService/model/types';
+import type {
+  ISourceConnectionOutcome,
+  ISourceGroupCapabilities,
+} from '@/entities/sourceService/model/types';
+import {
+  groupTypeOf,
+  isCspSourceGroup,
+  SOURCE_GROUP_TYPE_LABEL,
+  SourceGroupType,
+} from '@/entities/sourceService/model/types';
+import {
+  bucketUnreadItems,
+  bucketUnreadItemsMessage,
+  collectGroupBuckets,
+  getGroupBucketsMeta,
+  groupCollectFailures,
+} from '@/entities/objectStorage/api';
 import { useSourceServiceDetailModel } from '@/widgets/source/sourceServices/sourceServiceDetail/model/sourceServiceDetailModel';
 import {
   useGetInfraSourceGroup,
@@ -16,7 +38,11 @@ import {
   useGetSoftwareInfoSourceGroup,
   useGetSourceService,
 } from '@/entities/sourceService/api';
-import { showErrorMessage } from '@/shared/utils';
+import {
+  showErrorMessage,
+  showInfoMessage,
+  toErrorMessage,
+} from '@/shared/utils';
 import {
   useRefreshSourceGroupConnectionInfoStatus,
   useCollectSWSourceGroup,
@@ -26,6 +52,9 @@ import SourceServiceRefineModal from '@/features/sourceServices/sourceServiceRef
 
 interface IProps {
   selectedServiceId: string;
+  // Grows when connections are added or changed (e.g. from Scan Buckets), so the collect
+  // buttons are worked out again from the new connection list.
+  connectionsVersion?: number;
 }
 
 const props = defineProps<IProps>();
@@ -33,6 +62,7 @@ const props = defineProps<IProps>();
 const emit = defineEmits([
   'update:source-connection-name',
   'update:custom-view-json-modal',
+  'open-bucket-scan',
 ]);
 
 const {
@@ -46,10 +76,168 @@ const {
 const refreshSourceGroupConnectionInfoStatus =
   useRefreshSourceGroupConnectionInfoStatus(null);
 const getSourceService = useGetSourceService(null);
+const getGroupCapabilities = useGetSourceService(null);
 const getSourceConnectionList = useGetSourceConnectionList(null);
 const resGetInfraSourceGroup = useGetInfraSourceGroup(null);
 const resGetInfraInfoSourceGroup = useGetInfraInfoSourceGroup(null);
 const infraModel = ref<any>(null);
+
+/*
+  Group collect buttons follow the connections the group holds (internal review 2026-11-05):
+  a button is offered for each kind of connection in the group, and is locked only when the
+  group has no connection that button can collect. A mix of kinds does not lock it - which
+  connections a group request covers is cm-honeybee's to decide (cm-honeybee#85), and an
+  error it returns is shown as is.
+
+  Collect SW reaches servers through the cm-honeybee agent (SSH): on-premise servers, and
+  cloud VMs registered with SSH. Collect Infra also covers a cloud VM registered without SSH,
+  whose infra cm-honeybee builds from the cloud's own information. Collect Object Storage
+  covers the buckets of a cloud source service. fs, db and minio groups hold data sources the
+  console does not collect yet.
+
+  The three buttons are unlocked by the group's `capabilities`, which cm-honeybee works out
+  with the rules its group imports pick their targets by, so the console keeps no copy of
+  those rules. The connection list still gives the counts shown next to the buttons and the
+  reason a button is locked.
+*/
+const groupType = computed(() =>
+  groupTypeOf(sourceServiceStore.getServiceById(props.selectedServiceId)?.type),
+);
+const isCspService = computed(() =>
+  isCspSourceGroup(
+    sourceServiceStore.getServiceById(props.selectedServiceId)?.type,
+  ),
+);
+const isServerGroup = computed(
+  () =>
+    groupType.value === SourceGroupType.OnPremise ||
+    groupType.value === SourceGroupType.Csp,
+);
+// Unknown until the group is read; every collect button stays locked until then.
+const groupCapabilities = ref<ISourceGroupCapabilities | null>(null);
+// The service the capabilities above belong to. Declared here, before the immediate watch
+// below runs loadGroupCapabilities, which reads it.
+let capabilitiesFor = '';
+const READING_HINT = 'Reading the connections of this source service.';
+const NO_SSH_VM_HINT =
+  'No VM connection with SSH access. A cloud VM is collected through the agent only when it is registered with SSH.';
+const connectionKinds = ref({
+  vms: [] as string[],
+  sshVms: [] as string[],
+  buckets: [] as string[],
+  others: 0,
+});
+// The bucket connections Collect Object Storage collects.
+const unsupportedGroupHint = computed(
+  () =>
+    `This is a ${
+      SOURCE_GROUP_TYPE_LABEL[groupType.value] ?? groupType.value
+    } source service. The console does not collect this type yet.`,
+);
+const infraCollectHint = computed(() => {
+  if (!isServerGroup.value) return unsupportedGroupHint.value;
+  const caps = groupCapabilities.value;
+  if (!caps) return READING_HINT;
+  return caps.isCollectInfra
+    ? ''
+    : 'No connection to collect the infra from in this source service.';
+});
+const softwareCollectHint = computed(() => {
+  if (!isServerGroup.value) return unsupportedGroupHint.value;
+  const caps = groupCapabilities.value;
+  if (!caps) return READING_HINT;
+  if (caps.isCollectSoftware) return '';
+  return isCspService.value && connectionKinds.value.vms.length > 0
+    ? NO_SSH_VM_HINT
+    : 'No server (VM) connection in this source service.';
+});
+// The servers Collect SW reaches: on-premise servers, and cloud VMs registered with SSH.
+const softwareServerCount = computed(() =>
+  isCspService.value
+    ? connectionKinds.value.sshVms.length
+    : connectionKinds.value.vms.length,
+);
+const DISCOVER_BUCKETS_HINT =
+  "Find the buckets in the cloud account with this source service's credential and add them as connections.";
+const discoverBucketsHint = computed(() =>
+  isCspService.value ? '' : 'Buckets are discovered in a cloud source service.',
+);
+
+// A failed collect is shown, not only logged: the request returns quickly when the servers
+// cannot be reached, and nothing on the screen would change otherwise.
+function reportCollectFailure(what: string, e: unknown) {
+  showErrorMessage(
+    `${what} collect failed`,
+    toErrorMessage(e, `Could not collect the ${what.toLowerCase()}.`),
+  );
+  loadConnectionOutcomes();
+}
+const objectStorageHint = computed(() => {
+  if (!isCspService.value) {
+    return isServerGroup.value
+      ? 'Object storage is collected from a cloud source service.'
+      : unsupportedGroupHint.value;
+  }
+  const caps = groupCapabilities.value;
+  if (!caps) return READING_HINT;
+  return caps.isCollectObjectStorage
+    ? ''
+    : 'No object storage connection in this source service. Add buckets with Discover Buckets or from Connections.';
+});
+
+/*
+  Collect Object Storage works as Collect Infra does: every bucket connection of the source
+  service is collected (cm-honeybee import/bucket), then the viewer opens with what was collected
+  (Meta). Convert turns it into the source model and Save stores it as the source and planning
+  models. A bucket that could not be collected at all stops it there: the group model would
+  silently lack that bucket. Settings read only in part are reported and the viewer still opens.
+*/
+const objectStorageModal = reactive({ open: false });
+const objectStorageMeta = ref<any>(null);
+const isCollectingObjectStorage = ref(false);
+async function collectSourceGroupBuckets() {
+  if (objectStorageHint.value || isCollectingObjectStorage.value) return;
+  isCollectingObjectStorage.value = true;
+  try {
+    const results = await collectGroupBuckets(props.selectedServiceId);
+    const failed = groupCollectFailures(results);
+    if (failed.length) {
+      reportCollectFailure(
+        'Object storage',
+        new Error(
+          `${failed.length} bucket connection(s) could not be collected. ${failed
+            .map(f => f.message)
+            .join(' / ')}`,
+        ),
+      );
+      loadConnectionOutcomes();
+      return;
+    }
+    const res = await getGroupBucketsMeta(props.selectedServiceId);
+    if (!res.data.responseData) {
+      reportCollectFailure(
+        'Object storage',
+        new Error('The source service returned no collected data.'),
+      );
+      return;
+    }
+    const unread = bucketUnreadItems(res.data.responseData);
+    if (unread.length) {
+      showInfoMessage(
+        'Some settings were not read',
+        bucketUnreadItemsMessage(unread),
+      );
+    }
+    objectStorageMeta.value = res.data.responseData;
+    objectStorageModal.open = true;
+    loadConnectionOutcomes();
+  } catch (e) {
+    objectStorageMeta.value = null;
+    reportCollectFailure('Object storage', e);
+  } finally {
+    isCollectingObjectStorage.value = false;
+  }
+}
 
 // Software-related state
 const softwareModel = ref<any>(null);
@@ -188,6 +376,7 @@ watchEffect(() => {
 });
 
 function getSourceGroupInfras() {
+  if (infraCollectHint.value) return;
   // Collect the infra (import-infra-source-group), then show its structured
   // JSON form (get-infra-info-source-group) in the viewer's left "Meta" pane.
   resGetInfraSourceGroup
@@ -197,7 +386,13 @@ function getSourceGroupInfras() {
       },
     })
     .then(res => {
-      if (!res.data.responseData) return undefined;
+      if (!res.data.responseData) {
+        reportCollectFailure(
+          'Infra',
+          new Error('The source service returned no collected data.'),
+        );
+        return undefined;
+      }
       sourceServiceStore.mappinginfraModel(
         props.selectedServiceId,
         res.data.responseData,
@@ -217,12 +412,13 @@ function getSourceGroupInfras() {
       }
     })
     .catch(e => {
-      console.error('Failed to get source group infras:', e);
       infraModel.value = null;
+      reportCollectFailure('Infra', e);
     });
 }
 
 function getSourceGroupSoftware() {
+  if (softwareCollectHint.value) return;
   // Collect the software (import-software-source-group), then show its
   // structured JSON form (get-software-info-source-group) in the pane.
   resCollectSWSourceGroup
@@ -232,7 +428,13 @@ function getSourceGroupSoftware() {
       },
     })
     .then(res => {
-      if (!res.data.responseData) return undefined;
+      if (!res.data.responseData) {
+        reportCollectFailure(
+          'Software',
+          new Error('The source service returned no collected data.'),
+        );
+        return undefined;
+      }
       sourceServiceStore.mappingSoftwareModel(
         props.selectedServiceId,
         res.data.responseData,
@@ -252,8 +454,8 @@ function getSourceGroupSoftware() {
       }
     })
     .catch(e => {
-      console.error('Failed to get source group software:', e);
       softwareModel.value = null;
+      reportCollectFailure('Software', e);
     });
 }
 
@@ -266,12 +468,40 @@ function getSourceGroupSoftware() {
  * the agent is something else again. The server separates them and explains each; the
  * console was showing neither.
  */
+async function loadGroupCapabilities() {
+  const sgId = props.selectedServiceId;
+  if (capabilitiesFor !== sgId) groupCapabilities.value = null;
+  capabilitiesFor = sgId;
+  try {
+    const { data } = await getGroupCapabilities.execute({
+      pathParams: { sgId },
+    });
+    // An answer for a service the user has already left is dropped.
+    if (props.selectedServiceId !== sgId) return;
+    groupCapabilities.value = data.responseData?.capabilities ?? null;
+  } catch {
+    // Left unknown: the buttons stay locked and say the group is still being read.
+    if (props.selectedServiceId === sgId) groupCapabilities.value = null;
+  }
+}
+
 async function loadConnectionOutcomes() {
+  loadGroupCapabilities();
   try {
     const { data } = await getSourceConnectionList.execute({
       pathParams: { sgId: props.selectedServiceId },
     });
     const list = data.responseData?.connection_info ?? [];
+    const vms = list.filter((c: any) => (c.resource_type || 'vm') === 'vm');
+    const buckets = list.filter(
+      (c: any) => c.resource_type === 'object_storage',
+    );
+    connectionKinds.value = {
+      vms: vms.map((c: any) => c.name),
+      sshVms: vms.filter((c: any) => !!c.ip_address).map((c: any) => c.name),
+      buckets: buckets.map((c: any) => c.resource_id),
+      others: list.length - vms.length - buckets.length,
+    };
     sourceServiceStore.mappingConnectionOutcomes(
       props.selectedServiceId,
       list.map((c: any) => ({
@@ -419,6 +649,11 @@ function handleSoftwareModal() {
       </template>
 
       <template #data-viewInfra="{ data }">
+        <span class="resource-count" data-testid="source-group-server-count">{{
+          connectionKinds.vms.length
+            ? `${connectionKinds.vms.length} server(s)`
+            : ''
+        }}</span>
         <p
           v-if="data.isShow"
           data-testid="source-group-view-infra-meta"
@@ -432,6 +667,13 @@ function handleSoftwareModal() {
       </template>
 
       <template #data-viewSoftware="{ data }">
+        <span
+          class="resource-count"
+          data-testid="source-group-sw-server-count"
+          >{{
+            softwareServerCount ? `${softwareServerCount} server(s)` : ''
+          }}</span
+        >
         <p
           v-if="data.isShow"
           data-testid="source-group-view-sw-meta"
@@ -442,6 +684,15 @@ function handleSoftwareModal() {
         </p>
         <!-- keep the slot non-empty so PDefinitionTable does not fall back to dumping the raw cell object -->
         <span v-else />
+      </template>
+
+      <!-- Always render the element: an empty slot makes PDefinitionTable fall back to its default (DESIGN-MIRINAE). -->
+      <template #data-viewObjectStorage>
+        <span class="resource-count" data-testid="source-group-bucket-count">{{
+          connectionKinds.buckets.length
+            ? `${connectionKinds.buckets.length} bucket(s)`
+            : ''
+        }}</span>
       </template>
 
       <template #extra="{ name }">
@@ -469,30 +720,97 @@ function handleSoftwareModal() {
             Refresh
           </p-button>
         </div>
-        <div v-else-if="name === 'viewInfra'">
-          <p-button
-            data-testid="source-group-collect-infra"
-            style-type="tertiary"
-            size="sm"
-            :loading="resGetInfraSourceGroup.isLoading.value"
-            @click="getSourceGroupInfras"
+        <div v-else-if="name === 'viewInfra'" class="collect-actions">
+          <disabled-reason
+            :reason="infraCollectHint"
+            testid="source-group-collect-infra-trigger"
           >
-            Collect Infra
-          </p-button>
+            <p-button
+              data-testid="source-group-collect-infra"
+              style-type="tertiary"
+              size="sm"
+              :disabled="!!infraCollectHint"
+              :loading="resGetInfraSourceGroup.isLoading.value"
+              @click="getSourceGroupInfras"
+            >
+              Collect Infra
+            </p-button>
+          </disabled-reason>
         </div>
-        <div v-else-if="name === 'viewSoftware'">
-          <p-button
-            data-testid="source-group-collect-sw"
-            style-type="tertiary"
-            size="sm"
-            :loading="resCollectSWSourceGroup.isLoading.value"
-            @click="getSourceGroupSoftware"
+        <div v-else-if="name === 'viewObjectStorage'" class="collect-actions">
+          <disabled-reason
+            :reason="objectStorageHint"
+            testid="source-group-collect-os-trigger"
           >
-            Collect SW
-          </p-button>
+            <p-button
+              data-testid="source-group-collect-os"
+              style-type="tertiary"
+              size="sm"
+              :disabled="!!objectStorageHint"
+              :loading="isCollectingObjectStorage"
+              @click="collectSourceGroupBuckets"
+            >
+              Collect Object Storage
+            </p-button>
+          </disabled-reason>
+          <p-tooltip
+            v-if="!discoverBucketsHint"
+            :contents="DISCOVER_BUCKETS_HINT"
+            position="top"
+          >
+            <p-button
+              data-testid="csp-bucket-scan-run"
+              style-type="tertiary"
+              size="sm"
+              @click="emit('open-bucket-scan')"
+            >
+              Discover Buckets
+            </p-button>
+          </p-tooltip>
+          <disabled-reason
+            v-else
+            :reason="discoverBucketsHint"
+            testid="csp-bucket-scan-run-trigger"
+          >
+            <p-button
+              data-testid="csp-bucket-scan-run"
+              style-type="tertiary"
+              size="sm"
+              disabled
+            >
+              Discover Buckets
+            </p-button>
+          </disabled-reason>
+        </div>
+        <div v-else-if="name === 'viewSoftware'" class="collect-actions">
+          <disabled-reason
+            :reason="softwareCollectHint"
+            testid="source-group-collect-sw-trigger"
+          >
+            <p-button
+              data-testid="source-group-collect-sw"
+              style-type="tertiary"
+              size="sm"
+              :disabled="!!softwareCollectHint"
+              :loading="resCollectSWSourceGroup.isLoading.value"
+              @click="getSourceGroupSoftware"
+            >
+              Collect SW
+            </p-button>
+          </disabled-reason>
         </div>
       </template>
     </p-definition-table>
+    <!-- Collect Object Storage: what was collected from the buckets of this source service, shown
+         and saved as Collect Infra does for servers. -->
+    <SourceServiceRefineModal
+      v-if="objectStorageModal.open"
+      :sgId="props.selectedServiceId"
+      :collect-data="objectStorageMeta"
+      data-type="objectStorage"
+      data-source="sourceGroup"
+      @update:is-meta-viewer-opened="objectStorageModal.open = false"
+    />
     <SourceServiceRefineModal
       v-if="modalState.open"
       :sgId="props.selectedServiceId"
@@ -574,6 +892,11 @@ function handleSoftwareModal() {
 </template>
 
 <style scoped lang="postcss">
+.collect-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 /*
   The explanation behind the status.
 
@@ -715,5 +1038,9 @@ function handleSoftwareModal() {
   padding: 16px;
   font-size: 12px;
   line-height: 1.5;
+}
+.resource-count {
+  margin-right: 0.75rem;
+  color: #6b7280;
 }
 </style>

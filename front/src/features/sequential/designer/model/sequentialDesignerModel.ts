@@ -273,6 +273,30 @@ export function useSequentialDesignerModel(refs: any) {
     designer.onDefinitionChanged.subscribe(newDefinition => {});
     showParallelOutlineOnHover();
     enablePickingATaskOnTheCanvas();
+    reopenEditorOnReselect();
+  }
+
+  /**
+   * Clicking the task that is already selected opens the properties panel again.
+   *
+   * The library opens the panel through `stepEditorProvider`, which it only calls when the
+   * selection *changes*. Close the panel with its X and click the same task: nothing changes,
+   * so nothing opens, and the panel cannot be brought back without first picking another task.
+   * It looked as if the task had no properties at all.
+   */
+  function reopenEditorOnReselect() {
+    const root: HTMLElement | null = placeholder;
+    if (!root) return;
+    root.addEventListener('click', event => {
+      if (!designer || referencePickingStore.isPicking.value) return;
+      if (!isAutoOpenPropertiesEnabled()) return;
+      const element = (event.target as Element | null)?.closest(
+        '[data-step-id]',
+      );
+      const id = element?.getAttribute('data-step-id');
+      if (!id || id !== designer.getSelectedStepId()) return;
+      if (designer.isEditorCollapsed()) designer.setIsEditorCollapsed(false);
+    });
   }
 
   /**

@@ -80,13 +80,6 @@ menus:
     isaction: "true"
     priority: 1
 
-  - id: sourcemetas
-    parentid: sourcecomputing
-    displayname: Source Metas
-    restype: menu
-    isaction: "true"
-    priority: 2
-
   ################## step3 : menu : migrations > models ################
   - id: sourcemodels
     parentid: models
@@ -143,13 +136,33 @@ menus:
     isaction: "true"
     priority: 0
 
+  # Temporary tools for testing a sub-framework on its own (cm-beetle's object storage
+  # flow with typed-in keys). Last on purpose; nothing here is part of a migration.
+  - id: develop
+    parentid: system
+    displayname: Develop
+    restype: menu
+    isaction: "true"
+    priority: 1
+
   ################## step3 : menu : migrations > workloadoperations ################
-  - id: workloads
+  # The infra list sits directly under its category, like every other list. It used to
+  # hang under a "Workloads" group whose only child it was, which cost an extra click and
+  # an empty page with its own side list.
+  - id: mciwls
     parentid: workloadoperations
-    displayname: Workloads
+    displayname: Infra Workloads
+    restype: menu
+    isaction: "true"
+    priority: 0
+
+  # Buckets migrated into the target cloud (from Models > Target Models > Migrate Buckets).
+  - id: objectstorages
+    parentid: workloadoperations
+    displayname: Object Storages
     restype: menu
     isaction: "false"
-    priority: 0
+    priority: 1
   
   ################## step3 : menu : migrations > workloadoperations ################
   # Hidden along with their Cloud Resources parent - see the note there.
@@ -168,10 +181,3 @@ menus:
   #   isaction: "true"
   #   priority: 1
 
-  ###################### step4 : submenu : migrations > workloadoperations > workloads ################
-  - id: mciwls
-    parentid: workloads
-    displayname: Infra Workloads
-    restype: menu
-    isaction: "true"
-    priority: 0

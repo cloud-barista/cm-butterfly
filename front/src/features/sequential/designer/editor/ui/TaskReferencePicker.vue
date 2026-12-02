@@ -7,6 +7,8 @@
  * opening tasks one at a time to find out is the tiring part; a search box that
  * cuts across all of them ends it in one go.
  */
+import { DOC_LINKS } from '@/shared/constants/docLinks';
+import { parseManualReference } from '@/shared/utils/stringToObject';
 import type {
   IOutputSource,
   TypeVerdict,
@@ -47,11 +49,20 @@ const valueOf = (event: Event): string =>
 
 const onSearch = (event: Event): void => emit('update:search', valueOf(event));
 
-const onManualTask = (event: Event): void =>
-  emit('manual', valueOf(event), props.selectedPath);
+const onManualInput = (event: Event): void => {
+  const { task, path } = parseManualReference(valueOf(event));
+  emit('manual', task, path);
+};
 
-const onManualPath = (event: Event): void =>
-  emit('manual', props.selectedTask, valueOf(event));
+/** What the box shows for the current selection, in the same one-line form. */
+const manualText = (): string => {
+  if (!props.selectedTask) return '';
+  if (!props.selectedPath || props.selectedPath === '$')
+    return props.selectedTask;
+  return `${props.selectedTask}.${props.selectedPath}`;
+};
+
+const guideUrl = `${DOC_LINKS.workflowTaskReference}#what-is-actually-saved`;
 
 const title = (): string =>
   props.targetField
@@ -62,6 +73,10 @@ const title = (): string =>
 <template>
   <div class="rp-pop" data-testid="wf-ref-popover">
     <div class="rp-head">{{ title() }}</div>
+    <p class="rp-hint" data-testid="wf-ref-hint">
+      Press a task's name to pass its whole result, or a value under it to pass
+      just that value. Only tasks that run before this one are listed.
+    </p>
 
     <label class="rp-search">
       <svg viewBox="0 0 16 16" class="rp-mag" aria-hidden="true">
@@ -134,8 +149,8 @@ const title = (): string =>
           class="rp-empty"
           :data-testid="`wf-ref-no-schema-${source.task}`"
         >
-          This task does not describe what it returns. Enter a path directly
-          below.
+          This task does not describe what it returns. Enter a reference
+          directly below.
         </p>
 
         <button
@@ -206,27 +221,26 @@ const title = (): string =>
       </p>
 
       <details class="rp-manual">
-        <summary>Enter a path directly</summary>
-        <p class="rp-manual-help">
-          For anything the list does not cover. It is saved in the same form as
-          a value picked above.
+        <summary>Enter a reference directly</summary>
+        <input
+          data-testid="wf-ref-manual-input"
+          class="rp-manual-input"
+          placeholder="task_name   or   task_name.$.result.id"
+          :value="manualText()"
+          @input="onManualInput"
+        />
+        <p class="rp-manual-help" data-testid="wf-ref-manual-help">
+          <code>task_name</code> passes that task's whole result.
+          <code>task_name.$.path</code> passes one value of it. Check the line
+          <b>Value to be saved</b> below.
+          <a
+            :href="guideUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="wf-ref-manual-guide"
+            >Reference syntax</a
+          >
         </p>
-        <div class="rp-manual-row">
-          <input
-            data-testid="wf-ref-manual-task"
-            class="rp-manual-task"
-            placeholder="Task name"
-            :value="selectedTask"
-            @input="onManualTask"
-          />
-          <input
-            data-testid="wf-ref-path-input"
-            class="rp-manual-path"
-            placeholder="$.result.id"
-            :value="selectedPath"
-            @input="onManualPath"
-          />
-        </div>
       </details>
     </div>
 
@@ -346,6 +360,33 @@ const title = (): string =>
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+.rp-hint {
+  margin: 0;
+  padding: 7px 11px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #5b6474;
+}
+.rp-manual-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid #d8dbe4;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.rp-manual-help code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #f1f2f6;
+  font-size: 11px;
+}
+.rp-manual-help a {
+  margin-left: 4px;
+  color: #4b4ddb;
 }
 .rp-head {
   padding: 9px 11px;
@@ -529,21 +570,8 @@ const title = (): string =>
 .rp-manual-help {
   margin: 6px 0 5px;
   font-size: 11px;
-  color: #98a2b3;
+  color: #6b7383;
   line-height: 1.5;
-}
-.rp-manual-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 6px;
-}
-.rp-manual-row input {
-  border: 1px solid #dfe3ea;
-  border-radius: 5px;
-  padding: 4px 7px;
-  font-size: 11.5px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  min-width: 0;
 }
 .rp-btns {
   display: flex;

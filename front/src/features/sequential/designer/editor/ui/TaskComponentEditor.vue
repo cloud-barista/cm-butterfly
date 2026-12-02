@@ -89,7 +89,68 @@
 
       <!-- Body Parameters - JSON Editor -->
       <div v-if="hasBodyParams" class="params-section body-params-section">
-        <h5 class="params-title">Body Parameters</h5>
+        <div class="params-title-row">
+          <h5 class="params-title">Body Parameters</h5>
+          <button
+            type="button"
+            class="body-help-toggle"
+            :class="{ on: showBodyHelp }"
+            :aria-expanded="showBodyHelp ? 'true' : 'false'"
+            aria-label="How to fill the body"
+            data-testid="wf-body-help-toggle"
+            @click="showBodyHelp = !showBodyHelp"
+          >
+            ?
+          </button>
+        </div>
+        <!-- Kept short on purpose. The full explanation lives in one guide, so the
+             editor does not grow a second copy that drifts from it. -->
+        <div v-if="showBodyHelp" class="body-help" data-testid="wf-body-help">
+          <p class="body-help-lead">
+            A field can be typed in, or filled from a task that runs earlier.
+          </p>
+          <ul>
+            <li>
+              <b>Fill in fields</b> - type a value, or press
+              <span class="body-help-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16">
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r="3.2"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                  />
+                  <path
+                    d="M8 1v2.4M8 12.6V15M1 8h2.4M12.6 8H15"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </span>
+              before a field to pick one value of an earlier task. A text field
+              also takes a typed reference: <code>${task_name.$.path}</code>.
+            </li>
+            <li>
+              <b>Take from an earlier task</b> - the whole body becomes an
+              earlier task's result (<code>task_name</code>) or one value of it
+              (<code>task_name.$.path</code>).
+            </li>
+          </ul>
+          <p class="body-help-more">
+            More in the help panel (? at the top right) on the Workflows screen,
+            or in the
+            <a
+              :href="bodyHelpGuideUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="wf-body-help-guide"
+              >task reference guide</a
+            >.
+          </p>
+        </div>
 
         <!-- Where this task's body comes from. Filling fields one by one is the
              common case; taking it from an earlier task replaces the body with a
@@ -117,7 +178,9 @@
             <span class="ref-source-help" role="tooltip">
               Fill in <b>{{ getComponentNameValue() || 'this task' }}</b
               >'s own fields, in the order and shape its request body asks for.
-              Any one field can still take a value from an earlier task.
+              Type a value, or press the purple icon before a field to take one
+              value from an earlier task. A text field also accepts a typed
+              reference such as <code>${task_name.$.id}</code>.
             </span>
           </label>
           <label
@@ -137,9 +200,9 @@
               <template v-if="taskReference.canBind.value">
                 Send an earlier task's result as
                 <b>{{ getComponentNameValue() || 'this task' }}</b
-                >'s body. Its name passes the whole result, a value under it
-                passes one part. The fields go away — the body is replaced, not
-                filled.
+                >'s body. Choose this, then press a task on the canvas or in the
+                list: its name passes the whole result, a value under it passes
+                one part. The fields go away — the body is replaced, not filled.
               </template>
               <template v-else>
                 Nothing runs before this task, so there is no result to take.
@@ -313,6 +376,7 @@ import { useWorkflowStore } from '@/entities/workflow/model/stores';
 import { storeToRefs } from 'pinia';
 import { decodeBase64, encodeBase64 } from '@/shared/utils/base64';
 import { isReferenceRequestBody } from '@/shared/utils/stringToObject';
+import { DOC_LINKS } from '@/shared/constants/docLinks';
 import {
   getPropertyOrder,
   sortPropertiesByOrder,
@@ -2177,7 +2241,13 @@ export default defineComponent({
       { deep: true },
     );
 
+    /** The short "how to fill the body" note next to Body Parameters. */
+    const showBodyHelp = ref(false);
+    const bodyHelpGuideUrl = DOC_LINKS.workflowTaskReference;
+
     return {
+      showBodyHelp,
+      bodyHelpGuideUrl,
       // `step` is not returned: it is already a prop, and returning a computed of
       // the same object shadows it under the same name.
 
@@ -2384,6 +2454,74 @@ export default defineComponent({
 
 .params-title {
   @apply text-base font-semibold text-gray-700 mb-3;
+}
+.params-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.body-help-toggle {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #c6c7f5;
+  border-radius: 50%;
+  background: #fff;
+  color: #4b4ddb;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.body-help-toggle:hover,
+.body-help-toggle.on {
+  background: #eeeefc;
+}
+.body-help {
+  margin: -4px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid #d8dbe4;
+  border-radius: 6px;
+  background: #fafbfd;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #3d4655;
+}
+.body-help ul {
+  margin: 4px 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+.body-help li + li {
+  margin-top: 3px;
+}
+.body-help-lead,
+.body-help-more {
+  margin: 0;
+}
+.body-help code,
+.ref-source-help code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #f1f2f6;
+  font-size: 11px;
+}
+.body-help a {
+  color: #4b4ddb;
+  text-decoration: underline;
+}
+.body-help-icon {
+  display: inline-flex;
+  vertical-align: -2px;
+  padding: 1px 3px;
+  border: 1px solid #c6c7f5;
+  border-radius: 4px;
+  background: #eeeefc;
+  color: #4b4ddb;
+}
+.body-help-icon svg {
+  width: 11px;
+  height: 11px;
 }
 
 .params-content {

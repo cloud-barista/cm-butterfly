@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watchEffect } from 'vue';
+import { computed, reactive, ref, watch, watchEffect } from 'vue';
 import { PButton, PButtonTab, PTab } from '@cloudforet-test/mirinae';
 import SourceServiceList from '@/widgets/source/sourceServices/sourceServiceList/ui/SourceServiceList.vue';
 import SourceServiceDetail from '@/widgets/source/sourceServices/sourceServiceDetail/ui/SourceServiceDetail.vue';
@@ -7,6 +7,7 @@ import SourceConnectionList from '@/widgets/source/sourceConnections/sourceConne
 import SourceInformation from '@/widgets/source/sourceConnections/sourceConnectionDetail/information/ui/SourceInformation.vue';
 import SourceInfraCollect from '@/widgets/source/sourceConnections/sourceConnectionDetail/infraCollect/ui/SourceInfraCollect.vue';
 import SourceSoftwareCollect from '@/widgets/source/sourceConnections/sourceConnectionDetail/softwareCollect/ui/SourceSoftwareCollect.vue';
+import SourceBucketCollect from '@/widgets/source/sourceConnections/sourceConnectionDetail/bucketCollect/ui/SourceBucketCollect.vue';
 import SourceConnectionModal from '@/widgets/source/sourceConnections/sourceConnectionModal/ui/SourceConnectionModal.vue';
 import { useSidebar } from '@/shared/libs/store/sidebar';
 import { storeToRefs } from 'pinia';
@@ -17,6 +18,10 @@ import { showSuccessMessage } from '@/shared/utils';
 import AddSourceServiceModal from '@/features/sourceServices/addSourceServiceModal/ui/AddSourceServiceModal.vue';
 import EditSourceServiceModal from '@/features/sourceServices/editSourceServiceModal/ui/EditSourceServiceModal.vue';
 import { GuidedStepBanner } from '@/features/guidedSetup';
+import CspConnectionModal from '@/widgets/source/sourceConnections/cspConnectionModal/ui/CspConnectionModal.vue';
+import CspConnectionEditModal from '@/widgets/source/sourceConnections/cspConnectionModal/ui/CspConnectionEditModal.vue';
+import { useSourceServiceStore } from '@/entities/sourceService/model/stores';
+import { isCspSourceGroup } from '@/entities/sourceService/model/types';
 
 const sourceConnectionName = ref<string>('');
 const multiSelectedConnectionIds = ref<string[]>([]);
@@ -29,9 +34,22 @@ const selectedConnectionId = ref<string>('');
 const { sourceConnectionStore } = useSourceInfraCollectModel();
 
 const sidebar = useSidebar();
+const sourceServiceStore = useSourceServiceStore();
+
+// A CSP source group adds connections by picking resources from the cloud account,
+// so its Add/Edit opens a different modal from the SSH connection form.
+const selectedService = computed(() =>
+  sourceServiceStore.getServiceById(selectedServiceId.value),
+);
+const isCspSelected = computed(() =>
+  isCspSourceGroup(selectedService.value?.type),
+);
 
 const { isCollapsed, isGnbToolboxShown } = storeToRefs(sidebar);
 
+// On-premise servers (SSH) and cloud accounts (CSP) are registered and listed here together.
+// The type is chosen when a source service is registered, and the list can be narrowed to one type.
+const pageClass = 'Source Services';
 const pageName = 'Source Services';
 
 const mainTabState = reactive({
@@ -48,23 +66,48 @@ const mainTabState = reactive({
   ],
 });
 
+// A bucket connection has no servers to collect: it is collected and saved as a source
+// model from its own tab, and the infra/software tabs do not apply to it.
+const selectedConnection = computed(() =>
+  sourceConnectionStore.getConnectionById(selectedConnectionId.value),
+);
+const isBucketConnection = computed(
+  () => selectedConnection.value?.resource_type === 'object_storage',
+);
+const serverConnectionTabs = [
+  { name: 'information', label: 'Information' },
+  { name: 'infraCollect', label: 'Infra Collect' },
+  { name: 'softwareCollect', label: 'Software Collect' },
+];
+// A bucket has no host, port or credential of its own: its information tab shows the
+// bucket and the collect step instead of the server fields.
+const bucketConnectionTabs = [{ name: 'information', label: 'Information' }];
+// A cloud VM registered without SSH access has only its cloud metadata. cm-honeybee still
+// collects its infra from that metadata, so only the agent collect (software) is locked.
+const agentCollectDisabledReason = computed(() =>
+  isCspSelected.value &&
+  selectedConnection.value?.resource_type === 'vm' &&
+  !selectedConnection.value?.ip_address
+    ? 'Registered without SSH access. A cloud VM is collected through the agent only when SSH is given at registration; cm-honeybee does not let it be added later.'
+    : '',
+);
 const sourceConnectionDetailTabState = reactive({
   activeTab: 'information',
-  tabs: [
-    {
-      name: 'information',
-      label: 'Information',
-    },
-    {
-      name: 'infraCollect',
-      label: 'Infra Collect',
-    },
-    {
-      name: 'softwareCollect',
-      label: 'Software Collect',
-    },
-  ],
+  tabs: computed(() =>
+    isBucketConnection.value ? bucketConnectionTabs : serverConnectionTabs,
+  ),
 });
+watch(isBucketConnection, () => {
+  sourceConnectionDetailTabState.activeTab = 'information';
+});
+
+// Bumped whenever connections are added or changed. The connection list resets its own
+// trigger, but only while its tab is open, so the detail tab follows this counter instead.
+const connectionsVersion = ref(0);
+function onConnectionsChanged() {
+  modalStates.addSourceConnection.trigger = true;
+  connectionsVersion.value += 1;
+}
 
 // Setting trigger to true causes it to update.
 const modalStates = reactive({
@@ -128,7 +171,30 @@ function handleGroupModal(value: boolean) {
   modalStates.addServiceGroup.open = value;
 }
 
+// Detail > Object Storage opens the same Add Cloud Resources window as Connections,
+// started on buckets.
+const cspInitialResourceType = ref<'object_storage' | undefined>(undefined);
+// Add / Edit with a connection selected edits it; otherwise (or from Discover) it adds.
+const cspAddMode = ref(false);
+const cspEditing = computed(
+  () =>
+    !!selectedConnectionId.value &&
+    !cspInitialResourceType.value &&
+    !cspAddMode.value,
+);
+function openBucketScan() {
+  cspInitialResourceType.value = 'object_storage';
+  handleConnectionModal(true);
+}
+function switchToCspAdd() {
+  cspAddMode.value = true;
+}
+
 function handleConnectionModal(value: boolean) {
+  if (!value) {
+    cspInitialResourceType.value = undefined;
+    cspAddMode.value = false;
+  }
   modalStates.addSourceConnection.open = value;
   isCollapsed.value = value;
   isGnbToolboxShown.value = !value;
@@ -150,10 +216,10 @@ const data = computed(() => {
 </script>
 
 <template>
-  <div :class="`${pageName}-page page`">
+  <div :class="`${pageClass}-page page`">
     <header
       v-if="!modalStates.addSourceConnection.open"
-      :class="`${pageName}-page-header`"
+      :class="`${pageClass}-page-header`"
     >
       <p data-testid="source-services-header">{{ pageName }}</p>
     </header>
@@ -161,7 +227,7 @@ const data = computed(() => {
     <guided-step-banner step="source-service" />
     <guided-step-banner step="collect" />
     <guided-step-banner step="source-model" />
-    <section :class="`${pageName}-page-body`">
+    <section :class="`${pageClass}-page-body`">
       <SourceServiceList
         :add-modal-state="modalStates.addServiceGroup.open"
         :trigger="modalStates.addServiceGroup.trigger"
@@ -194,6 +260,8 @@ const data = computed(() => {
             </div>
             <SourceServiceDetail
               :selected-service-id="selectedServiceId"
+              :connections-version="connectionsVersion"
+              @open-bucket-scan="openBucketScan"
               @update:source-connection-name="e => (sourceConnectionName = e)"
               @update:custom-view-json-modal="
                 e => (modalStates.addInfraMetaViewer.open = e)
@@ -226,7 +294,18 @@ const data = computed(() => {
                 >
                   <template #information>
                     <div data-testid="source-connection-detail-information">
+                      <SourceBucketCollect
+                        v-if="isBucketConnection"
+                        :source-group-id="selectedServiceId"
+                        :connection-id="selectedConnectionId"
+                        :connection-name="selectedConnection?.name ?? ''"
+                        :description="selectedConnection?.description ?? ''"
+                        :bucket-name="selectedConnection?.resource_id ?? ''"
+                        :provider-name="selectedService?.providerName"
+                        :region-name="selectedService?.regionName"
+                      />
                       <SourceInformation
+                        v-else
                         :connection-id="selectedConnectionId"
                       />
                     </div>
@@ -252,6 +331,7 @@ const data = computed(() => {
                       <SourceSoftwareCollect
                         :source-group-id="selectedServiceId"
                         :connection-id="selectedConnectionId"
+                        :collect-disabled-reason="agentCollectDisabledReason"
                         :meta-viewer-modal-state="
                           modalStates.addSoftwareMetaViewer.open
                         "
@@ -293,8 +373,27 @@ const data = computed(() => {
       />
     </div>
     <div class="relative z-70">
-      <source-connection-modal
+      <csp-connection-edit-modal
         v-if="
+          modalStates.addSourceConnection.open && isCspSelected && cspEditing
+        "
+        :source-service-id="selectedServiceId"
+        :connection-id="selectedConnectionId"
+        @update:is-modal-opened="handleConnectionModal"
+        @update:trigger="onConnectionsChanged"
+        @add="switchToCspAdd"
+      />
+      <csp-connection-modal
+        v-else-if="modalStates.addSourceConnection.open && isCspSelected"
+        :source-service-id="selectedServiceId"
+        :provider-name="selectedService?.providerName"
+        :region-name="selectedService?.regionName"
+        :initial-resource-type="cspInitialResourceType"
+        @update:is-modal-opened="handleConnectionModal"
+        @update:trigger="onConnectionsChanged"
+      />
+      <source-connection-modal
+        v-else-if="
           modalStates.addSourceConnection.open &&
           modalStates.addSourceConnection.category === 'add'
         "
@@ -316,7 +415,7 @@ const data = computed(() => {
         @update:is-service-modal-opened="
           e => (modalStates.addServiceGroup.open = e)
         "
-        @update:trigger="modalStates.addSourceConnection.trigger = true"
+        @update:trigger="onConnectionsChanged"
       />
 
       <meta-viewer

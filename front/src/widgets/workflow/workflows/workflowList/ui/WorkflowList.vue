@@ -50,7 +50,7 @@ interface iProps {
 
 const props = defineProps<iProps>();
 
-const emit = defineEmits(['select-row', 'update:trigger']);
+const emit = defineEmits(['select-row', 'update:trigger', 'create']);
 
 const modal = reactive({
   alertModalState: { open: false },
@@ -273,10 +273,11 @@ watch(
           @select="handleSelectedIndex"
         >
           <template #toolbox-left>
+            <!-- A workflow can be started here too, on an empty canvas or from a template - not only from a target model. -->
             <p-button
               data-testid="workflow-create"
-              disabled
               icon-left="ic_plus_bold"
+              @click="emit('create')"
             >
               Add
             </p-button>

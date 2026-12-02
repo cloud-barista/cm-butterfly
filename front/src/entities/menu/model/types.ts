@@ -15,15 +15,15 @@ export const MENU_ID = Object.freeze({
   WORKFLOW_TEMPLATES: 'workflowtemplates',
   TASK_COMPONENTS: 'taskcomponents',
   WORKLOAD_OPERATIONS: 'workloadoperations',
-  WORKLOADS: 'workloads',
+  OBJECT_STORAGES: 'objectstorages',
   MCI_WLS: 'mciwls',
-  PMK_WLS: 'pmkwls',
   CLOUD_RESOURCES: 'cloudresources',
   CLOUD_CREDENTIALS: 'cloudcredentials',
 
   // System — about the installation rather than a migration.
   SYSTEM: 'system',
   SERVICE_STATUS: 'servicestatus',
+  DEVELOP: 'develop',
 });
 
 export interface ICategory {

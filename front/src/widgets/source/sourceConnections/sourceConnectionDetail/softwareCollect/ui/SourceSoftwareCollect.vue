@@ -1,16 +1,21 @@
 <script setup lang="ts">
+import DisabledReason from '@/shared/ui/DisabledReason/DisabledReason.vue';
 import { PButton, PDefinitionTable, PStatus } from '@cloudforet-test/mirinae';
 import { onBeforeMount, watch } from 'vue';
 import { useSourceSoftwareCollectModel } from '@/widgets/source/sourceConnections/sourceConnectionDetail/softwareCollect/model/sourceSoftwareCollectModel';
-import { useCollectSW, useGetSoftwareInfo } from '@/entities/sourceConnection/api';
-import { showErrorMessage,
-  toErrorMessage,
-} from '@/shared/utils';
+import {
+  useCollectSW,
+  useGetSoftwareInfo,
+} from '@/entities/sourceConnection/api';
+import { showErrorMessage, toErrorMessage } from '@/shared/utils';
 
 interface IProps {
   sourceGroupId: string | null;
   connectionId: string | null;
   metaViewerModalState: boolean;
+  // Set when this connection cannot be collected through the agent (a cloud VM
+  // registered without SSH access); the button is then disabled with this reason.
+  collectDisabledReason?: string;
 }
 
 const props = defineProps<IProps>();
@@ -31,7 +36,7 @@ const resGetSoftwareInfo = useGetSoftwareInfo(null, null);
 
 watch(
   () => props.connectionId,
-  (newValue) => {
+  newValue => {
     setConnectionId(newValue);
   },
   { immediate: true },
@@ -42,6 +47,7 @@ onBeforeMount(() => {
 });
 
 function handleClickCollectSW() {
+  if (props.collectDisabledReason) return;
   // Collect the software (import-software), then load its structured JSON form
   // (get-software-info) for the viewer's left "Meta" pane.
   resCollectSW
@@ -74,7 +80,10 @@ function handleClickCollectSW() {
       }
     })
     .catch(e => {
-      showErrorMessage('Error', toErrorMessage(e, 'Failed to load collected software information.'));
+      showErrorMessage(
+        'Error',
+        toErrorMessage(e, 'Failed to load collected software information.'),
+      );
     });
 }
 </script>
@@ -101,15 +110,21 @@ function handleClickCollectSW() {
       </template>
       <template #extra="{ name }">
         <div v-if="name === 'collectSwStatus'">
-          <p-button
-            data-testid="collect-software"
-            style-type="tertiary"
-            size="sm"
-            :loading="resCollectSW.isLoading.value"
-            @click="handleClickCollectSW"
+          <disabled-reason
+            :reason="collectDisabledReason || ''"
+            testid="collect-sw-trigger"
           >
-            Collect SW
-          </p-button>
+            <p-button
+              data-testid="collect-software"
+              style-type="tertiary"
+              size="sm"
+              :loading="resCollectSW.isLoading.value"
+              :disabled="!!collectDisabledReason"
+              @click="handleClickCollectSW"
+            >
+              Collect SW
+            </p-button>
+          </disabled-reason>
         </div>
       </template>
     </p-definition-table>
