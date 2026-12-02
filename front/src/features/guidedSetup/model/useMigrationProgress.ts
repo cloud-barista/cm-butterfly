@@ -174,10 +174,11 @@ async function anythingCollected(groups: any[]): Promise<boolean> {
       const payload = await post(GET_INFRA_INFO_SOURCE_GROUP, {
         pathParams: { sgId: id },
       });
-      // What was collected is the list of servers. cm-honeybee 0.7.0 answers a group that has
-      // not been collected with `{ servers: null }` instead of refusing, and that object is
-      // not empty - so the list itself is what is counted, not the object around it.
-      if (asArray(payload?.servers).length > 0) return true;
+      // What was collected is the list of nodes. cm-honeybee 0.7.0 answers every group with
+      // `{ onpremiseInfraModel: { nodes: [...] } }` - an empty list when nothing was collected -
+      // so the list itself is what is counted, not the object around it. It used to read
+      // `servers`, which this version no longer sends, and every installation stayed on step 2.
+      if (asArray(payload?.onpremiseInfraModel?.nodes).length > 0) return true;
     } catch (e: any) {
       // A refusal is a "no". Anything else - no reply, no status - is genuinely unknown.
       if (!e?.response?.status) throw e;
