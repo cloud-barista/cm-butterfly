@@ -15,11 +15,13 @@ export function useWorkflowListModel() {
   function initToolBoxTableModel() {
     tableModel.tableState.fields = [
       { name: 'name', label: 'Name' },
+      // Right after the name: at the end of the row it was pushed off the table whenever long
+      // names and timestamps made the row wider than the screen.
+      { name: 'run', label: '', width: '72px' },
       { name: 'id', label: 'ID' },
       { name: 'description', label: 'Description' },
       { name: 'created_at', label: 'Created Date Time' },
       { name: 'updated_at', label: 'Updated Date Time' },
-      { name: 'run', label: '' },
     ];
 
     tableModel.querySearchState.keyItemSet = [
