@@ -1506,7 +1506,6 @@ async function applyImportedWorkflow(workflow: ImportedWorkflow) {
               v-if="canImport"
               class="workflow-tool-import"
               style-type="tertiary"
-              icon-left="ic_upload"
               data-testid="workflow-editor-import"
               @click="openImportFile"
             >

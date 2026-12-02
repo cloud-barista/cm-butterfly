@@ -310,7 +310,6 @@ watch(
             <p-button
               data-testid="workflow-import"
               style-type="tertiary"
-              icon-left="ic_upload"
               class="ml-2"
               @click="openImportFile"
             >

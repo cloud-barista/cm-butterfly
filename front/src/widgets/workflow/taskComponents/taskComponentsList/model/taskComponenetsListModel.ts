@@ -3,6 +3,7 @@ import type { ITaskComponent } from '@/entities';
 import { useWorkflowStore, TaskComponentTableType } from '@/entities';
 import { storeToRefs } from 'pinia';
 import { watch } from 'vue';
+import { formatDate } from '@/shared/utils';
 
 export function useTaskComponentsListModel() {
   const tableModel =
@@ -40,8 +41,9 @@ export function useTaskComponentsListModel() {
       name: taskComponent.name,
       id: taskComponent.id,
       description: '-',
-      created_at: taskComponent.created_at,
-      updated_at: taskComponent.updated_at,
+      // The engine sends nanosecond timestamps; shown as is they push the columns off the table.
+      created_at: formatDate(taskComponent.created_at),
+      updated_at: formatDate(taskComponent.updated_at),
       originalData: taskComponent,
     };
     return organizedDatum;
