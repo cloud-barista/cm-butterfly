@@ -15,6 +15,7 @@ export const DOC_LINKS = {
   workflowParallelSteps: `${DOCS_BASE}/workflow-parallel-steps.md`,
   workflowRunStatus: `${DOCS_BASE}/workflow-run-status.md`,
   workflowTaskReference: `${DOCS_BASE}/workflow-task-reference.md`,
+  workflowImport: `${DOCS_BASE}/workflow-import.md`,
   jsonEditor: `${DOCS_BASE}/json-editor.md`,
 } as const;
 

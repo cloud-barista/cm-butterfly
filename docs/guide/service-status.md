@@ -10,16 +10,17 @@ So when one of them stops answering, the console has nothing to show. Until this
 
 **System > Service Status**, at the bottom of the left menu.
 
-Each service takes two rows. The first carries the name, the state and the version; the second carries the address of the specification those operations came from. They are split because putting the address on the same row pushed the state across the screen and wrapped the name.
+Each service takes two rows. The first carries the name, the state, the version and the address the console checks; the second carries the address of the specification those operations came from. They are split because putting the address on the same row pushed the state across the screen and wrapped the name.
 
 | Column | What it says |
 |---|---|
 | Service | The name the console calls it by, which is the name used in the operation path |
-| Status | **Healthy**, **Not answering**, or **Unknown** |
+| Status | **Healthy**, **Not answering**, or **Not checked** |
 | Version | The tag the operations were generated from, as recorded in `api.yaml` |
-| Specification | Where that specification was read from |
+| Health check URL | The readiness address the console asks |
+| Specification (second row) | Where that specification was read from |
 
-**Recheck** asks again immediately, rather than waiting for the next round.
+**Check now** asks again immediately, rather than waiting for the next round. It reads **Checking…** while the round is running.
 
 ## 2. Why the version is on this screen
 
@@ -48,10 +49,10 @@ The state is what the service reported, so start from what the row says.
 
 | What you see | What to do |
 |---|---|
-| One service Not answering | That container is down or still starting. Bring it up and press Recheck |
+| One service Not answering | That container is down or still starting. Bring it up and press Check now |
 | Several at once | Usually the host or the network rather than the services. Check the stack is up |
 | Healthy but a screen is still empty | Compare the version with the image the lineup runs. If they disagree, the specification is behind |
-| Unknown | The check has not completed a round yet. Press Recheck |
+| Not checked | The check has not completed a round yet, or the service has no readiness address. Press Check now |
 
 Running the whole stack with cm-mayfly:
 

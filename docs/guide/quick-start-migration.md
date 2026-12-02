@@ -60,7 +60,7 @@ Migration normally runs at the **Source Service level**, so every server in it m
 
 **Steps**
 
-1. Open **Source Computing → Source Services** and create a Source Service.
+1. Open **Source Computing → Source Services** and press **Add**. In **Add Source Service**, choose **Source Type: On-premise (SSH)** for servers reached over SSH (choose **Cloud (CSP account)** to collect from a cloud account instead), then name it and press **Add**.
 2. On its **Connections** tab, add a connection for each source server — name, **IP address**, SSH port, user, and a password or private key.
    - To register many at once, import them from a CSV/Excel file — see [Bulk import of source connections](source-connection-bulk-import.md).
    - When a connection is registered, the platform connects to that server over SSH and **installs the collection agent**, then confirms it works. Collection is not possible unless this succeeds.
@@ -88,16 +88,18 @@ Migration normally runs at the **Source Service level**, so every server in it m
 > [!IMPORTANT]
 > Always Refresh before collecting. Server addresses change, and an earlier success does not mean the server is still reachable now.
 
-### A2 · Save a Source Model
+### A2 · Save the models
 
-1. From the collected result, **save it as a Source Model**. It appears under **Models → Source Models**.
-2. *(Optional)* Saving a source model under a **new name** produces a customized copy you can adjust before recommending.
+1. From the collected result, give it a name and **Save**. Two models appear under **Models → Source Models**:
+   - **`<name>-source`** — the **source model**, exactly what was collected. It is read-only and kept as the record.
+   - **`<name>`** — a **planning model** made from it. This is the one you adjust and recommend from.
+2. *(Optional)* To adjust a model, open it and press **Custom & View Planning Model** (on a source model the button reads **View & Save as Planning Model** and saves your changes as a new planning model).
 
 ![Source model saved](images/05-source-model-saved.png)
 
 ### A3 · Recommend a Target Model
 
-1. Open **Models → Source Models** and select your source model.
+1. Open **Models → Source Models** and select your **planning model**. Recommendation starts only from a planning model — on a source model the link is switched off.
 2. Run **Recommend Model**. Each candidate shows an **estimated monthly cost**.
 3. Choose a candidate and **save it as a Target Model**.
 
@@ -128,7 +130,7 @@ Migration normally runs at the **Source Service level**, so every server in it m
 *Selecting a task opens **Task Configuration**, pre-filled from the target model.*
 
 > [!NOTE]
-> Today a workflow is created **from a Target Model** — that is the entry point. Building one from scratch on the Workflow list is planned for **v0.7.0**.
+> A workflow can also be started on the **Workflows** list: **Add** opens an empty canvas (pick a template or drag tasks from the Toolbox), and **Import** opens a workflow from a JSON file — see [Importing a workflow from a file](workflow-import.md).
 >
 > For deeper authoring, such as running tasks in parallel, see [Running workflow tasks in parallel](workflow-parallel-steps.md).
 
@@ -137,7 +139,7 @@ Migration normally runs at the **Source Service level**, so every server in it m
 1. Saving takes you to the **workflow run view**.
 2. From there you can **Run**, **edit**, **re-run**, and **check results** — all on one screen.
 3. The run view shows the execution graph with **live progress** and failure points. You can re-run a chosen task, everything from a task onward, or only the failed tasks.
-4. When the run completes, the infrastructure is created. Find it under **Workload Operations → Workloads → Infra Workloads** — the **Detail** tab shows the infrastructure, the **Server** tab lists its servers.
+4. When the run completes, the infrastructure is created. Find it under **Workload Operations → Infra Workloads** — the **Detail** tab shows the infrastructure, the **Server** tab lists its servers.
 
 ![Run in progress](images/11-run-status-progress.png)
 
@@ -163,8 +165,8 @@ Migration normally runs at the **Source Service level**, so every server in it m
 > Prerequisite: the target infrastructure already exists (Scenario A). Software migration installs the source software onto it.
 
 1. On the source service's **Detail** tab, press **Refresh**, then run **Collect SW**.
-2. In the viewer, press **Convert** and **save the result as a software Source Model**.
-3. Open that model and choose **Recommend Model**. On the *Software Migration Recommendation* screen, press **Get Migration List** — the recommended migration fills the right-hand panel. **Save** it as a software Target Model.
+2. In the viewer, press **Convert** and **Save**. As with infrastructure, a read-only `<name>-source` software source model and a software **planning model** are saved.
+3. Open the **planning model** and choose **Recommend Model**. On the *Software Migration Recommendation* screen, press **Get Migration List** — the recommended migration fills the right-hand panel. **Save** it as a software Target Model.
 
 ![Software migration recommendation](images/15-sw-recommendation.png)
 4. Open the software Target Model and choose **Make Workflow**. Select the **run_software_migration** task and check its **Task Configuration** — the install target (`nsId`, `infraId`) is **filled in automatically** from the infrastructure you created. Save the workflow.
@@ -188,7 +190,7 @@ You do not choose between the two. **Run the infrastructure migration first (Sce
 
 ## Load-testing the migrated workload
 
-1. Open **Workload Operations → Workloads → Infra Workloads** and select the migrated workload.
+1. Open **Workload Operations → Infra Workloads** and select the migrated workload.
 2. Start a **load test**. Progress is shown **live** on screen, and completion or failure is announced in the top-right notification badge.
 
 ---
