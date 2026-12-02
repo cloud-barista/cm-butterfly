@@ -2,6 +2,7 @@
 import { CreateForm } from '@/widgets/layout';
 import {
   PButton,
+  PButtonModal,
   PFieldGroup,
   PSelectDropdown,
   PSpinner,
@@ -11,6 +12,7 @@ import { useWorkflowToolModel } from '@/features/workflow/workflowEditor/model/w
 import { useInputModel } from '@/shared/hooks/input/useInputModel';
 import {
   computed,
+  nextTick,
   onBeforeMount,
   onMounted,
   reactive,
@@ -18,6 +20,10 @@ import {
   Ref,
   watch,
 } from 'vue';
+import {
+  ImportedWorkflow,
+  readWorkflowFile,
+} from '@/features/workflow/workflowEditor/lib/parseWorkflowFile';
 import { Step } from '@/features/workflow/workflowEditor/model/types';
 import {
   ITargetModelResponse,
@@ -58,6 +64,8 @@ interface IProps {
   targetModel?: ITargetModelResponse;
   migrationType?: 'infra' | 'software';
   recommendedModel?: any;
+  /** A workflow read from a file on the list screen; the editor opens on it instead of an empty canvas. */
+  importedWorkflow?: ImportedWorkflow | null;
 }
 
 const props = defineProps<IProps>();
@@ -87,6 +95,10 @@ const workflowToolModel = useWorkflowToolModel();
 const workflowName = useInputModel<string>('');
 const workflowDescription = useInputModel<string>('');
 const workflowData = ref<IWorkflow>();
+// A workflow read from a file. Set from the list screen on open, or from the Import button here.
+const importedData = ref<ImportedWorkflow | null>(
+  props.importedWorkflow ?? null,
+);
 const sequentialSequence: Ref<Step[]> = ref<Step[]>([]);
 
 // Task schema loader
@@ -879,9 +891,12 @@ async function loadWorkflow() {
     // some other entry path is added later.
     isRunLocked.value = await hasWorkflowRunHistory(props.wftId);
   } else if (props.toolType === 'add') {
-    workflowData.value = workflowToolModel.getWorkflowTemplateData(
-      workflowToolModel.dropDownModel.selectedItemId,
-    );
+    // A file the reader imported wins until a template is picked over it.
+    workflowData.value = importedData.value
+      ? (importedData.value as unknown as IWorkflow)
+      : workflowToolModel.getWorkflowTemplateData(
+          workflowToolModel.dropDownModel.selectedItemId,
+        );
   }
 
   // Set workflow name and description
@@ -1345,7 +1360,97 @@ function handleSave() {
 
 function handleSelectTemplate(e) {
   workflowToolModel.dropDownModel.selectedItemId = e;
+  importedData.value = null;
   load();
+}
+
+/*
+  Import from a file.
+
+  Offered where the canvas belongs to the reader: a workflow started from the list, and an existing
+  workflow being edited. Not on the target model path, where the canvas is built around the chosen
+  model and an imported definition would have that model written over it on load.
+
+  In edit mode only the definition is replaced. The name and description stay, because they identify
+  the workflow being edited, and saving updates that workflow rather than creating another.
+*/
+const canImport = computed(
+  () =>
+    (isBlankCreate.value || props.toolType === 'edit') &&
+    !isRunLocked.value &&
+    workflowLoadState.value === 'ok',
+);
+const importFileInput = ref<HTMLInputElement | null>(null);
+const designerRef = ref<{ currentSequence: () => Step[] } | null>(null);
+const pendingImport = ref<ImportedWorkflow | null>(null);
+const importProblem = ref('');
+const importConfirmOpen = computed({
+  get: () => !!pendingImport.value,
+  set: (open: boolean) => {
+    if (!open) pendingImport.value = null;
+  },
+});
+
+function openImportFile() {
+  importProblem.value = '';
+  importFileInput.value?.click();
+}
+
+async function handleImportFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  // Clear it so picking the same file again still fires a change.
+  input.value = '';
+  if (!file) return;
+
+  const result = await readWorkflowFile(file);
+  if (!result.ok) {
+    importProblem.value = `${file.name}: ${result.reason}`;
+    return;
+  }
+  importProblem.value = '';
+  // Ask the designer: tasks dragged in from the Toolbox live only there until a save.
+  const onCanvas =
+    designerRef.value?.currentSequence?.() ?? sequentialSequence.value ?? [];
+  if (onCanvas.length) {
+    // Something is already on the canvas: ask before throwing it away.
+    pendingImport.value = result.workflow;
+    return;
+  }
+  await applyImportedWorkflow(result.workflow);
+}
+
+async function confirmImport() {
+  const workflow = pendingImport.value;
+  pendingImport.value = null;
+  if (workflow) await applyImportedWorkflow(workflow);
+}
+
+async function applyImportedWorkflow(workflow: ImportedWorkflow) {
+  loading.value = true;
+  // Let the canvas unmount so it is drawn again from the new sequence.
+  await nextTick();
+  if (props.toolType === 'edit') {
+    workflowData.value = {
+      ...(workflowData.value as IWorkflow),
+      data: {
+        ...(workflowData.value?.data ?? {}),
+        task_groups: workflow.data.task_groups,
+      },
+    } as IWorkflow;
+  } else {
+    importedData.value = workflow;
+    await loadWorkflow();
+    // An imported description is part of the workflow being started.
+    workflowDescription.value.value =
+      workflowDescription.value.value || workflow.description;
+  }
+  loadSequence();
+  loading.value = false;
+  showSuccessMessage(
+    'Imported',
+    'The canvas now holds the workflow from the file. Save to keep it.',
+  );
 }
 </script>
 
@@ -1397,6 +1502,24 @@ function handleSelectTemplate(e) {
                 @select="handleSelectTemplate"
               />
             </PFieldGroup>
+            <p-button
+              v-if="canImport"
+              class="workflow-tool-import"
+              style-type="tertiary"
+              icon-left="ic_upload"
+              data-testid="workflow-editor-import"
+              @click="openImportFile"
+            >
+              Import
+            </p-button>
+            <input
+              ref="importFileInput"
+              type="file"
+              accept=".json,application/json"
+              class="hidden"
+              data-testid="workflow-editor-import-file"
+              @change="handleImportFile"
+            />
             <button
               type="button"
               class="workflow-tool-help"
@@ -1406,6 +1529,33 @@ function handleSelectTemplate(e) {
               How to run tasks in parallel
             </button>
           </header>
+          <p
+            v-if="importProblem"
+            class="workflow-tool-import-problem mb-[12px]"
+            data-testid="workflow-editor-import-problem"
+          >
+            Could not import {{ importProblem }}
+          </p>
+          <p-button-modal
+            v-model="importConfirmOpen"
+            :visible="importConfirmOpen"
+            size="sm"
+            backdrop
+            theme-color="alert"
+            header-title="Replace the canvas with the imported workflow?"
+            :hide-header-close-button="true"
+            data-testid="workflow-editor-import-confirm"
+            @confirm="confirmImport"
+            @cancel="pendingImport = null"
+            @close="pendingImport = null"
+          >
+            <template #body>
+              <p data-testid="workflow-editor-import-confirm-body">
+                The tasks now on the canvas are replaced. Nothing is saved until
+                you press Save.
+              </p>
+            </template>
+          </p-button-modal>
           <BrokenReferenceNotice
             v-if="showBrokenReferences"
             :broken="brokenReferences"
@@ -1490,6 +1640,7 @@ function handleSelectTemplate(e) {
             class="workflow-tool-body"
           >
             <SequentialDesigner
+              ref="designerRef"
               :sequence="sequentialSequence"
               :readonly="isRunLocked"
               :trigger="trigger.value"
@@ -1531,6 +1682,18 @@ function handleSelectTemplate(e) {
 }
 .workflow-tool-help:hover {
   color: #1f2937;
+}
+.workflow-tool-import {
+  align-self: flex-end;
+  flex-shrink: 0;
+}
+.workflow-tool-import-problem {
+  border-left: 4px solid #e2002a;
+  background: #ffeff1;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  color: #b4001e;
 }
 .workflow-tool-notice {
   border-left: 4px solid #f0a020;

@@ -6,6 +6,7 @@ import {
   PButtonModal,
 } from '@cloudforet-test/mirinae';
 import { useWorkflowListModel } from '@/widgets/workflow/workflows/workflowList/model/workflowListModel';
+import { readWorkflowFile } from '@/features/workflow/workflowEditor/lib/parseWorkflowFile';
 import TableLoadingSpinner from '@/shared/ui/LoadingSpinner/TableLoadingSpinner.vue';
 import {
   insertDynamicComponent,
@@ -50,7 +51,32 @@ interface iProps {
 
 const props = defineProps<iProps>();
 
-const emit = defineEmits(['select-row', 'update:trigger', 'create']);
+const emit = defineEmits(['select-row', 'update:trigger', 'create', 'import']);
+
+/*
+  Import a workflow from a JSON file. The file is read and checked here, and the editor opens on it
+  like Add does, so the reader can look it over, rename it and Save. Nothing is created until then.
+*/
+const importFileInput = ref<HTMLInputElement | null>(null);
+const importProblem = ref('');
+
+function openImportFile() {
+  importProblem.value = '';
+  importFileInput.value?.click();
+}
+
+async function handleImportFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const result = await readWorkflowFile(file);
+  if (!result.ok) {
+    importProblem.value = `Could not import ${file.name}: ${result.reason}`;
+    return;
+  }
+  emit('import', result.workflow);
+}
 
 const modal = reactive({
   alertModalState: { open: false },
@@ -281,6 +307,30 @@ watch(
             >
               Add
             </p-button>
+            <p-button
+              data-testid="workflow-import"
+              style-type="tertiary"
+              icon-left="ic_upload"
+              class="ml-2"
+              @click="openImportFile"
+            >
+              Import
+            </p-button>
+            <input
+              ref="importFileInput"
+              type="file"
+              accept=".json,application/json"
+              class="hidden"
+              data-testid="workflow-import-file"
+              @change="handleImportFile"
+            />
+            <span
+              v-if="importProblem"
+              class="workflow-import-problem ml-2"
+              data-testid="workflow-import-problem"
+            >
+              {{ importProblem }}
+            </span>
           </template>
           <template #th-run> &nbsp; </template>
           <template #col-run-format>
@@ -314,3 +364,11 @@ watch(
     />
   </div>
 </template>
+
+<style scoped lang="postcss">
+.workflow-import-problem {
+  align-self: center;
+  font-size: 0.8125rem;
+  color: #b4001e;
+}
+</style>

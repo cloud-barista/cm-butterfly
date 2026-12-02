@@ -21,6 +21,7 @@ import {
   toErrorMessage,
 } from '@/shared/utils';
 import WorkflowEditor from '@/features/workflow/workflowEditor/ui/WorkflowEditor.vue';
+import type { ImportedWorkflow } from '@/features/workflow/workflowEditor/lib/parseWorkflowFile';
 import { GuidedStepBanner } from '@/features/guidedSetup';
 
 const getWorkflow = useGetWorkflow(null);
@@ -71,6 +72,19 @@ function handleEditJson(workflowId: string) {
  * After saving, send to the run-status view. The usual next step after saving is *running*,
  * and the status screen lets you go on to decide between running and editing.
  */
+// A workflow read from a file on the list; the editor opens on it. Add starts empty again.
+const importedWorkflow = ref<ImportedWorkflow | null>(null);
+
+function handleCreateWorkflow() {
+  importedWorkflow.value = null;
+  modalState.createWorkflow.open = true;
+}
+
+function handleImportWorkflow(workflow: ImportedWorkflow) {
+  importedWorkflow.value = workflow;
+  modalState.createWorkflow.open = true;
+}
+
 function handleSavedWorkflow(workflowId: string) {
   if (workflowId) selectedWorkflowId.value = workflowId;
   mainTabState.activeTab = 'runViewer';
@@ -256,7 +270,8 @@ async function handleUpdateWorkflow(updatedData: object) {
         :selected-wf-id="selectedWorkflowId"
         @select-row="handleClickWorkflowId"
         @update:trigger="modalState.addWorkflow.updateTrigger()"
-        @create="modalState.createWorkflow.open = true"
+        @create="handleCreateWorkflow"
+        @import="handleImportWorkflow"
       />
       <p v-if="!selectedWorkflowId" class="more-details">
         Select an item for more details.
@@ -339,6 +354,7 @@ async function handleUpdateWorkflow(updatedData: object) {
         v-if="modalState.createWorkflow.open"
         tool-type="add"
         wft-id=""
+        :imported-workflow="importedWorkflow"
         @update:close-modal="e => (modalState.createWorkflow.open = e)"
         @update:trigger="modalState.addWorkflow.trigger = true"
         @update:saved="handleSavedWorkflow"

@@ -31,12 +31,12 @@ const decodedJson = computed(() => {
   }
 
   const jsonCopy = JSON.parse(JSON.stringify(props.json));
-  
+
   // Process task_groups
   if (jsonCopy.task_groups && Array.isArray(jsonCopy.task_groups)) {
     processTaskGroups(jsonCopy.task_groups);
   }
-  
+
   return jsonCopy;
 });
 
@@ -53,7 +53,10 @@ function processTaskGroups(taskGroups: any[]) {
             try {
               const requestBody = JSON.parse(rawRequestBody);
               if (requestBody.content) {
-                console.log('🔓 Decoding content in JSON Viewer for task:', task.name);
+                console.log(
+                  '🔓 Decoding content in JSON Viewer for task:',
+                  task.name,
+                );
                 requestBody.content = decodeBase64(requestBody.content);
                 const encoded = JSON.stringify(requestBody);
                 task.spec.request_body = encoded;
@@ -65,7 +68,7 @@ function processTaskGroups(taskGroups: any[]) {
         }
       });
     }
-    
+
     // Recursively process nested task_groups
     if (taskGroup.task_groups && Array.isArray(taskGroup.task_groups)) {
       processTaskGroups(taskGroup.task_groups);
@@ -78,9 +81,13 @@ const isSaveAble = ref<boolean>(true);
 const jsonEditorRef = ref(null);
 
 // Watch for changes in decodedJson
-watch(decodedJson, (newVal) => {
-  updatedData.value = newVal;
-}, { immediate: true });
+watch(
+  decodedJson,
+  newVal => {
+    updatedData.value = newVal;
+  },
+  { immediate: true },
+);
 
 // Convert updatedData to JSON string for EnhancedJsonEditor
 const updatedDataString = computed(() => {
@@ -96,15 +103,19 @@ const updatedDataString = computed(() => {
 });
 
 // Auto-expand JSON Editor when data changes
-watch(() => updatedData.value, (newVal) => {
-  if (newVal !== null && newVal !== undefined) {
-    nextTick(() => {
-      setTimeout(() => {
-        jsonEditorRef.value?.expandAll();
-      }, 300);
-    });
-  }
-}, { immediate: true, deep: true });
+watch(
+  () => updatedData.value,
+  newVal => {
+    if (newVal !== null && newVal !== undefined) {
+      nextTick(() => {
+        setTimeout(() => {
+          jsonEditorRef.value?.expandAll();
+        }, 300);
+      });
+    }
+  },
+  { immediate: true, deep: true },
+);
 
 function handleModal() {
   emit('update:close-modal', false);
@@ -123,11 +134,11 @@ async function handleSave() {
   if (updatedData.value !== null) {
     // Re-encode content fields before saving
     const dataToSave = JSON.parse(JSON.stringify(updatedData.value));
-    
+
     if (dataToSave.task_groups && Array.isArray(dataToSave.task_groups)) {
       encodeTaskGroups(dataToSave.task_groups);
     }
-    
+
     emit('update:close-modal', false);
     emit('update:api', dataToSave);
   }
@@ -146,7 +157,10 @@ function encodeTaskGroups(taskGroups: any[]) {
             try {
               const requestBody = JSON.parse(rawRequestBody);
               if (requestBody.content) {
-                console.log('🔐 Encoding content in JSON Viewer for task:', task.name);
+                console.log(
+                  '🔐 Encoding content in JSON Viewer for task:',
+                  task.name,
+                );
                 requestBody.content = encodeBase64(requestBody.content);
                 const encoded = JSON.stringify(requestBody);
                 task.spec.request_body = encoded;
@@ -158,7 +172,7 @@ function encodeTaskGroups(taskGroups: any[]) {
         }
       });
     }
-    
+
     // Recursively process nested task_groups
     if (taskGroup.task_groups && Array.isArray(taskGroup.task_groups)) {
       encodeTaskGroups(taskGroup.task_groups);
@@ -177,7 +191,10 @@ function encodeTaskGroups(taskGroups: any[]) {
     @update:modal-state="handleModal"
   >
     <template #add-info>
-      <div data-testid="workflow-json-viewer" class="workflow-json-editor-wrapper">
+      <div
+        data-testid="workflow-json-viewer"
+        class="workflow-json-editor-wrapper"
+      >
         <div class="editor-title">Target Model</div>
         <EnhancedJsonEditor
           ref="jsonEditorRef"
@@ -196,6 +213,7 @@ function encodeTaskGroups(taskGroups: any[]) {
     <template v-if="!readOnly" #buttons>
       <p-button
         style-type="tertiary"
+        data-testid="workflow-json-viewer-cancel"
         @click="emit('update:close-modal', false)"
       >
         Cancel

@@ -54,6 +54,18 @@ watch(
   },
 );
 
+/**
+ * What is on the canvas right now. The designer keeps its own definition, so tasks dragged in
+ * from the Toolbox are not in `sequence` until a save reads them back.
+ */
+function currentSequence(): Step[] {
+  const designer: Designer | null =
+    sequentialDesignerModel.value?.getDesigner() ?? null;
+  return (designer?.getDefinition()?.sequence ?? []) as Step[];
+}
+
+defineExpose({ currentSequence });
+
 watch(
   () => props.trigger,
   nv => {
