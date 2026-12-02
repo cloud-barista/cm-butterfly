@@ -60,17 +60,20 @@ const handleLink = () => {
   emit('update:is-connection-modal-opened', true);
 };
 
+// The columns the template carries and the only ones read from an imported file.
+const CONNECTION_COLUMNS = [
+  'name',
+  'description',
+  'ip_address',
+  'ssh_port',
+  'user',
+  'password',
+  'private_key',
+] as const;
+const REQUIRED_COLUMNS = ['name', 'ip_address', 'user'];
+
 const handleDownloadTemplate = () => {
-  const headers = [
-    'name',
-    'description',
-    'ip_address',
-    'ssh_port',
-    'user',
-    'password',
-    'private_key',
-  ];
-  const csvContent = headers.join(',') + '\n';
+  const csvContent = CONNECTION_COLUMNS.join(',') + '\n';
   const bom = '\uFEFF'; // UTF-8 BOM for Excel compatibility
 
   const blob = new Blob([bom + csvContent], {
@@ -150,11 +153,71 @@ const readFile = (file: File): Promise<{ text?: string; base64?: string }> =>
   });
 
 // If a single file exceeds the group limit, registration is rejected outright, so warn in advance.
-const buildPreview = (rows: ITabularImportRow[], fileErrors: string[]) => {
-  const fields = rows.map(row => ({
-    ...row.data,
-    ssh_port: row.data.ssh_port || DEFAULT_SSH_PORT,
-  }));
+/** `SSH Port`, `ssh-port` and `SSH_PORT` all mean ssh_port; used only to suggest the right name. */
+const normalizeColumn = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+
+/*
+  A column the screen does not know was read and then dropped without a word: `port` instead of
+  `ssh_port` registered every server on 22, and `Description` lost every description. Name each
+  such column so the file can be fixed before anything is registered.
+*/
+const checkColumns = (headers: string[]): string[] => {
+  const problems: string[] = [];
+  const known = new Set<string>(CONNECTION_COLUMNS);
+  const seen = new Set<string>();
+  headers
+    .filter(h => h !== '')
+    .forEach(header => {
+      if (seen.has(header)) {
+        problems.push(`Column "${header}" appears more than once.`);
+        return;
+      }
+      seen.add(header);
+      if (known.has(header)) return;
+      const suggestion = CONNECTION_COLUMNS.find(
+        c => c === normalizeColumn(header),
+      );
+      problems.push(
+        suggestion
+          ? `Column "${header}" is not recognized. Did you mean "${suggestion}"?`
+          : `Column "${header}" is not recognized. Use the template columns: ${CONNECTION_COLUMNS.join(', ')}.`,
+      );
+    });
+  REQUIRED_COLUMNS.filter(c => !seen.has(c)).forEach(c =>
+    problems.push(`Column "${c}" is missing.`),
+  );
+  return problems;
+};
+
+/*
+  A key written on one line with "\n" between its lines. The guide says this works, and a key
+  pasted that way is common, so turn the escapes back into line breaks. A key that already has
+  real line breaks is left alone.
+*/
+const restoreKeyLineBreaks = (key: string | undefined) =>
+  key && !key.includes('\n') && key.includes('\\n')
+    ? key.replace(/\\n/g, '\n')
+    : (key ?? '');
+
+const buildPreview = (
+  rows: ITabularImportRow[],
+  fileErrors: string[],
+  headers: string[] = [],
+) => {
+  // Only the template columns go any further - an unknown column is reported, not sent.
+  const fields = rows.map(row => {
+    const picked: Record<string, string> = {};
+    CONNECTION_COLUMNS.forEach(column => {
+      picked[column] = row.data[column] ?? '';
+    });
+    picked.ssh_port = picked.ssh_port || DEFAULT_SSH_PORT;
+    picked.private_key = restoreKeyLineBreaks(picked.private_key);
+    return picked;
+  });
   const duplicates = findDuplicateNameIndexes(fields);
 
   previewRows.value = rows.map((row, idx) => {
@@ -165,7 +228,7 @@ const buildPreview = (rows: ITabularImportRow[], fileErrors: string[]) => {
     return { index: row.index, data: fields[idx], errors };
   });
 
-  previewFileErrors.value = [...fileErrors];
+  previewFileErrors.value = [...checkColumns(headers), ...fileErrors];
   if (rows.length > CONNECTION_LIMIT_PER_GROUP) {
     previewFileErrors.value.push(
       `A source group can hold up to ${CONNECTION_LIMIT_PER_GROUP} connections. This file has ${rows.length}.`,
@@ -200,11 +263,38 @@ const describeAuth = (row: Record<string, string>) => {
   return methods.length > 0 ? methods.join(' + ') : '—';
 };
 
+/*
+  Connections typed in with "Go add Source Connection" live in the same list an import fills.
+  Picking a file used to wipe them without asking, and a file with a problem left nothing at all.
+*/
+const pendingImportFile = ref<File | null>(null);
+const manualConnectionCount = computed(() =>
+  hasPreview.value ? 0 : sourceConnectionStore.editConnections.length,
+);
+
+const confirmReplaceManual = () => {
+  const file = pendingImportFile.value;
+  pendingImportFile.value = null;
+  if (file) importFile(file);
+};
+
+const keepManualConnections = () => {
+  pendingImportFile.value = null;
+};
+
 const handleFileChange = async (event: Event) => {
   const target = event.target as HTMLInputElement;
   const file = target.files?.[0];
+  target.value = '';
   if (!file) return;
+  if (manualConnectionCount.value > 0) {
+    pendingImportFile.value = file;
+    return;
+  }
+  await importFile(file);
+};
 
+const importFile = async (file: File) => {
   clearPreview();
   // Name the file straight away. Until now it only appeared once the preview had been built, so
   // choosing a file and the rows arriving looked like one event - there was no moment on screen
@@ -231,7 +321,11 @@ const handleFileChange = async (event: Event) => {
 
     const result = data.responseData;
     importedFileName.value = file.name;
-    buildPreview(result?.rows ?? [], result?.fileErrors ?? []);
+    buildPreview(
+      result?.rows ?? [],
+      result?.fileErrors ?? [],
+      result?.headers ?? [],
+    );
   } catch (error) {
     // Only problems that can't be fixed by editing the file, like a network failure, are shown in a popup.
     showErrorMessage(
@@ -240,7 +334,6 @@ const handleFileChange = async (event: Event) => {
     );
   } finally {
     isParsing.value = false;
-    target.value = '';
   }
 };
 
@@ -387,6 +480,35 @@ watch(
           How to prepare the file
         </a>
       </p>
+      <div
+        v-if="pendingImportFile"
+        class="import-replace-confirm"
+        data-testid="source-import-replace-confirm"
+      >
+        <p>
+          Importing <strong>{{ pendingImportFile.name }}</strong> replaces the
+          {{ manualConnectionCount }} connection(s) you entered with Go add
+          Source Connection.
+        </p>
+        <div class="import-replace-actions">
+          <p-button
+            style-type="tertiary"
+            size="sm"
+            data-testid="source-import-replace-cancel"
+            @click="keepManualConnections"
+          >
+            Keep my connections
+          </p-button>
+          <p-button
+            style-type="primary"
+            size="sm"
+            data-testid="source-import-replace-ok"
+            @click="confirmReplaceManual"
+          >
+            Replace with the file
+          </p-button>
+        </div>
+      </div>
       <!--
         The chosen file, on its own line. It stays put through reading, preview and problem, so the
         sequence reads as three steps rather than as a list that appeared by itself.
@@ -508,6 +630,7 @@ watch(
         <p-text-input
           v-model="sourceConnectionNames"
           class="source-connection"
+          data-testid="source-service-connection-names"
           :disabled="true"
         />
       </p-field-group>
@@ -560,6 +683,15 @@ watch(
     }
     .import-problem {
       @apply text-[0.8125rem] text-red-600 mt-[0.5rem] py-[0.5rem];
+    }
+    .import-replace-confirm {
+      @apply text-[0.8125rem] mt-[0.5rem] p-[0.75rem];
+      border: 1px solid #f0a020;
+      border-radius: 4px;
+      background: #fff8e6;
+      .import-replace-actions {
+        @apply flex justify-end gap-[0.5rem] mt-[0.5rem];
+      }
     }
     .import-preview {
       @apply mt-[0.5rem];
