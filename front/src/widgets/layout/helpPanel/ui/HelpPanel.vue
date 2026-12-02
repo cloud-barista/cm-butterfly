@@ -130,12 +130,17 @@ const TERMS: Help['terms'] = [
   {
     term: 'Source model / target model',
     meaning:
-      'Both are models. They differ only in which side they describe. A source model describes the origin, the servers you are migrating from. A target model describes the same workload for the destination, usually a cloud. A workflow is built from a target model.',
+      'Both are models. They differ only in which side they describe. A source model describes the origin, the servers you are migrating from. A target model describes the same workload for the destination, usually a cloud. A workflow is usually built from a target model.',
   },
   {
-    term: 'Custom model',
+    term: 'Planning model',
     meaning:
-      'A model you have changed from what it originally held. Change either kind, give it a name of your own, and it is saved as a custom model. The original is not touched.',
+      'The model you work on between collecting and recommending. Saving a collected result creates two models: a source model named <name>-source that keeps exactly what was collected and cannot be changed, and a planning model made from it. Adjust the planning model; recommendations start from it.',
+  },
+  {
+    term: 'Custom target model',
+    meaning:
+      'A target model you have changed and saved under a name of your own. The target model you started from is not touched.',
   },
   {
     term: 'Workflow',
@@ -264,6 +269,7 @@ const HELP: Array<{ path: string; help: Help }> = [
               heading: 'Create a source service',
               steps: [
                 'Press [[btn:+ Add]] above the source service list. The Add Source Service window opens.',
+                'Choose the [[field:Source Type]]: On-premise (SSH) for servers reached over SSH, or Cloud (CSP account) to collect from a cloud account.',
                 'Fill in [[field:Source Service Name]]. It is the only thing required. The button at the bottom right stays off until it has something in it.',
                 '[[field:Description]] is optional and is only a note to yourself.',
                 'To register the source connections later, press [[btn:Add]] at the bottom right now. Only the source service is created, and source connections can be added to it whenever their details are ready. See [[see:manage-sources#1|Add source connections to a source service that already exists]].',
@@ -352,7 +358,7 @@ const HELP: Array<{ path: string; help: Help }> = [
                 'Press Refresh first. It re-checks that each server can still be reached and updates Agent Status and Connection Status on the Detail tab.',
                 'Run Collect Infra for the servers themselves, or Collect SW for the software installed on them.',
                 'The result opens in the JSON editor. Check it, and for software press Convert.',
-                'Save it as a source model. It then appears under Models.',
+                'Save it. Two models appear under Models: a read-only <name>-source source model, and a planning model to adjust and recommend from.',
               ],
             },
           ],
@@ -386,13 +392,14 @@ const HELP: Array<{ path: string; help: Help }> = [
           },
           title: 'Managing source models',
           intro:
-            'A source model describes the servers you are migrating from. If collection got something wrong, or you want to try a variation, change it here. Saving under a new name gives you a custom copy and leaves the original alone.',
+            'A source model keeps what was collected and cannot be changed. The planning model saved beside it is the one you adjust, and recommendations start from a planning model.',
           sections: [
             {
               heading: 'Review and adjust',
               steps: [
-                'Open Custom & View to see the model as JSON, and adjust anything the collection got wrong.',
-                'Give it a name of your own and it is saved as a custom model, leaving the original as it was.',
+                'Open a planning model and press Custom & View Planning Model to see it as JSON, and adjust anything the collection got wrong.',
+                'On a source model the button reads View & Save as Planning Model: your changes are saved as a new planning model and the source model stays as it was.',
+                'Run Recommend Model from a planning model. On a source model the link is switched off.',
                 'Models can be renamed and removed here.',
               ],
             },
@@ -452,9 +459,9 @@ const HELP: Array<{ path: string; help: Help }> = [
             {
               heading: 'Adjust and save',
               steps: [
-                'Open Custom & View to see the model as JSON.',
+                'Open Custom & View Target Model to see the model as JSON.',
                 'The table view edits values and adds or removes list entries; the tree and text views are the same document in another shape, where an array can be filtered or reshaped.',
-                'Saving asks for a name and creates a custom model. The original is left as it was.',
+                'Saving asks for a name and creates a custom target model. The original is left as it was.',
               ],
             },
           ],
@@ -507,7 +514,7 @@ const HELP: Array<{ path: string; help: Help }> = [
           },
           title: 'Managing workflows',
           intro:
-            'Most workflows come from a target model, but one can also be built in the editor or copied from a workflow that already works. They can be exported and imported, so a good one can be kept and reused like a template.',
+            'Most workflows come from a target model, but one can also be started with Add on this list, imported from a JSON file, or copied from a workflow that already works. A workflow is exported from View JSON on its Run Status screen, so a good one can be kept and reused like a template.',
           sections: [
             {
               heading: 'Create, copy and check',
@@ -516,7 +523,7 @@ const HELP: Array<{ path: string; help: Help }> = [
                 url: DOC_LINKS.jsonEditor,
               },
               steps: [
-                'Create one from a target model, build it in the editor, or copy an existing workflow and change its values.',
+                'Create one from a target model, start one with Add, bring one in with Import, or copy an existing workflow and change its values.',
                 'Select the migration task on the canvas. Task Configuration opens on the right with the values carried over from the target model: path and query parameters and the request body.',
                 'Review them and edit anything that needs adjusting.',
                 'Drag components from the Toolbox on the left to extend what the workflow does.',
@@ -531,7 +538,7 @@ const HELP: Array<{ path: string; help: Help }> = [
               },
               steps: [
                 'A field can be filled from a task that runs earlier instead of being typed in - the value arrives when the workflow runs.',
-                'Press the target button on a field, or drag Take from a previous task onto the canvas. The tasks you can pick light up; the rest fade.',
+                'Press the target button on a field, or drag that button onto a task on the canvas. The tasks you can pick light up; the rest fade.',
                 'Every earlier task is listed at once with its values and their types. Search across all of them by name.',
                 'A filled field shows the reference rather than text, so it cannot be broken by a stray keystroke. Change it with the pencil, clear it with the cross.',
                 'Only tasks that run before this one are offered. Opening a workflow that reads a later task - one built elsewhere - says so and marks the fields in red.',
@@ -547,8 +554,8 @@ const HELP: Array<{ path: string; help: Help }> = [
                 'The workflow stores where to get the value, not the value itself. It is fetched when the workflow runs, so it can be something that does not exist yet - an id for a network the previous task is about to create.',
                 'Fill in fields keeps the body you built and swaps in one value where you asked for it. Take from an earlier task replaces the body outright, which is why no fields are left to edit.',
                 'Choosing Take from an earlier task lights up the tasks that run before this one, on the canvas and in the list. Press the task name to pass its whole result, or a value under it to pass just that part - either way it replaces the body.',
-                'A whole object may not fit a text field: it arrives carrying its own quotes and leaves the body malformed, and the task fails when it runs. The Type line says so before you commit.',
-                'The whole of an earlier result cannot be dropped into a single field. Switch to Take from an earlier task for that.',
+                'A value must fit the field it goes into. When it does not - a whole object for a text field, for example - Apply is switched off and the list says why.',
+                "An object or list field has its own button that takes a whole object or list, including a task's whole result. To replace the entire body, use Take from an earlier task.",
               ],
             },
           ],
@@ -587,6 +594,10 @@ const HELP: Array<{ path: string; help: Help }> = [
         {
           label: 'Reading the run status screen',
           url: DOC_LINKS.workflowRunStatus,
+        },
+        {
+          label: 'Importing a workflow from a file',
+          url: DOC_LINKS.workflowImport,
         },
         {
           label: 'Running workflow tasks in parallel',
@@ -966,7 +977,7 @@ const EDITOR_CONTEXT: Array<{ path: string; ctx: EditorContext }> = [
       detail:
         'A source model is what was collected from the servers you are migrating from: each machine with its CPU, disks and network interfaces. Collection reads what it can reach, and it does not always come back complete, so this is where you correct what it got wrong and fill in what it could not see. What you leave here is what the recommendation works from.',
       saving:
-        'Saving asks for a name and creates a custom model; the model you opened stays as it was.',
+        'Saving keeps your changes as a planning model; the collected source model stays as it was.',
     },
   },
   {
@@ -976,7 +987,7 @@ const EDITOR_CONTEXT: Array<{ path: string; ctx: EditorContext }> = [
       detail:
         'A target model describes the same workload the way the destination expects it: the infrastructure to create, with its images, specs, security groups and network. It comes from a recommendation, and a recommendation is a best match rather than a certainty: a spec or an image can come back missing, and the machine it suggests may be larger or smaller than you want. This is where you settle those: fill in what is missing, change a spec up or down, add anything the destination needs. Whatever is left unsettled here has to be dealt with in the workflow instead, which is a harder place to find it.',
       saving:
-        'Saving asks for a name and creates a custom model; the model you opened stays as it was.',
+        'Saving asks for a name and creates a custom target model; the model you opened stays as it was.',
     },
   },
   {

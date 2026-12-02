@@ -8,13 +8,16 @@ When you create a source group, you can register all of its servers **from a sin
 
 ## 1. Quick start
 
-1. On the source group registration screen, click **Download Source Connection Template** to get the file layout.
-2. Fill in your server details. You may open the template in Excel and save it back as **either CSV or .xlsx**.
-3. Click **Import Source Connection** and pick your file.
-4. **The rows to be registered are shown on screen.** Review them.
-5. If everything looks right, confirm the registration.
+1. On **Source Services**, press **Add**. In **Add Source Service**, choose **Source Type: On-premise (SSH)**, enter the service name and turn on **With Source Connection**.
+2. Click **Download Source Connection Template** to get the file layout.
+3. Fill in your server details. You may open the template in Excel and save it back as **either CSV or .xlsx**.
+4. Click **Import Source Connection** and pick your file.
+5. **The rows to be registered are shown on screen.** Review them.
+6. If everything looks right, press **Add**.
 
 > Choosing a file does not register anything on its own. **There is always a review step.**
+>
+> If you already entered connections with **Go add Source Connection**, picking a file asks first whether to replace them with the file. **Keep my connections** leaves them as they are.
 
 ---
 
@@ -42,7 +45,7 @@ A password or private key **without** a user is an error.
 
 ### Column order
 
-**Order does not matter.** Columns are matched by the names in the header row. The names must be exact, though — `Name` or `ip` will not be recognised.
+**Order does not matter.** Columns are matched by the names in the header row. The names must be exact, though — a column the screen does not know (`port`, `Name`, `ip`) **stops the import and is named** in the review, so nothing is dropped silently. When the name is close, the right one is suggested (`SSH_PORT` → `ssh_port`). A file without the `name`, `ip_address` or `user` column is reported the same way.
 
 ---
 
@@ -100,7 +103,7 @@ key-01,Key auth server,10.0.0.31,22,ubuntu,,"«BEGIN line»
 
 Replace `«...»` with the **entire contents of your private key file**, from the first line to the last. The number of lines does not matter.
 
-> Escaping line breaks as `\n` on a single line still works. If you already have files written that way, keep using them.
+> A key written on one line with `\n` between its lines is also accepted — the `\n` are turned back into line breaks before registration. A key with real line breaks is used as it is.
 
 ### Saving
 
@@ -136,7 +139,9 @@ The **first sheet** is read. Row 1 is the header and data starts at row 2. Colum
 
 After you pick a file, the servers to be registered appear in a table. **Nothing is registered yet.**
 
-- Rows with problems are listed **together with the reason**.
+- The table shows **#, Name, IP Address, Port, User, Auth**. Passwords and keys are never shown — **Auth** only says which one is used.
+- Rows with problems are listed **together with the reason**, as `Row N (name): …`. **N counts data rows only** — the header and empty rows are not counted, so Row 1 is the first server, not spreadsheet row 1.
+- **Remove** clears the file so you can pick another or register the group without connections.
 - Registration is blocked while any problem remains. Fix the file and import it again.
 - **Every problem row is shown at once**, so you do not have to fix them one at a time.
 
@@ -144,19 +149,26 @@ After you pick a file, the servers to be registered appear in a table. **Nothing
 
 | Message | How to fix |
 |---------|-----------|
-| Duplicate name | The same name appears more than once in your file. Case-only differences still count |
-| Name already in use | The name exists elsewhere. Add a prefix to distinguish it |
-| Invalid IP address | Check that it has four parts and each is 255 or less |
-| Port must be between 1 and 65535 | The value is out of range, or not a whole number |
-| Missing credentials | `user` is empty, or both `password` and `private_key` are empty |
-| Unsupported Excel format | Save the file as `.xlsx` and try again |
-| The file is password protected | Remove the password, save, and upload again |
-| The file is empty | The file has a header row but no data rows |
+| Column "…" is not recognized. Did you mean "…"? | Rename the header to the suggested column |
+| Column "…" is missing. | Add the column (`name`, `ip_address` and `user` are required) |
+| Column "…" appears more than once. | Keep one of the two columns |
+| Duplicate name in this file. Names are case-insensitive. | The same name appears more than once in your file. Case-only differences still count |
+| Name is required. / IP address is required. / User is required. | Fill in the empty cell |
+| Invalid IP address. Each part must be 255 or less. | Check that it has four parts and each is 255 or less |
+| Port must be a whole number between 1 and 65535. | The value is out of range, or not a whole number |
+| Either a password or a private key is required. | Fill in `password`, `private_key`, or both |
+| The legacy .xls format is not supported… | Save the file as `.xlsx` and try again |
+| The file is password protected… | Remove the password, save, and upload again |
+| The file has no connections… | The file has a header row but no data rows |
+| The file is empty… | The file has nothing in it. Start from the template |
+
+A name that is already used **in another group** is not caught at review — registration fails with the server's message instead (see section 3).
 
 ---
 
 ## 7. Good to know
 
 - A group can hold up to **200 connections**.
+- **Exporting** connections (CSV or Excel, from a group's connection list) produces the same columns, but `user`, `password` and `private_key` are left empty — credentials are never written out. Fill them in before importing that file elsewhere.
 - Bulk import is available **when creating a new source group**. Adding connections to an existing group from a file is not supported yet.
 - If registration fails, **nothing is created — not even the group**. You will never end up with a partially registered group.

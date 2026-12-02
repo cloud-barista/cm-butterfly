@@ -27,7 +27,9 @@ nothing to take. The editor only offers the ones that qualify.
 
 ## Two ways to fill the body
 
-At the top of Task Configuration you choose where the request body comes from.
+In Task Configuration, right under **Body Parameters**, you choose where the
+request body comes from. The **?** next to the heading shows a short reminder of
+the two choices and links back to this guide.
 
 ### Fill in fields (the usual choice)
 
@@ -48,8 +50,9 @@ the list that opens. Then:
 - press a **value under it** to pass just that part.
 
 Either way the body is replaced — the choice is only how much of the result goes
-across. The panel then lists **what will actually be passed** so you can see what
-the task will send.
+across. The panel then lists **what will actually be passed** (Value passed, Type,
+Example) so you can see what the task will send. **Pick again** chooses another
+task or value.
 
 To back out, press **Stop picking**, choose *Fill in fields*, press **Cancel** in
 the list, or press Esc.
@@ -71,7 +74,7 @@ Say an earlier task named `source` returns this:
   "payload": { "tag": "demo", "value": 42 } }
 ```
 
-There are three ways the next task can receive it, and the two choices at the top of the panel decide which one you get.
+There are three ways the next task can receive it, and the two choices under Body Parameters decide which one you get.
 
 | What you choose | What is stored | What the task receives |
 | --- | --- | --- |
@@ -85,11 +88,11 @@ The first two **replace the body outright** — that is why there are no fields 
 
 Filling a field is a text substitution: the reference is swapped for the value where it sits. A piece of text drops in cleanly. A whole object does not — it arrives carrying its own quotes, which close the field's quotes early and leave the body malformed. The task then fails when the workflow runs.
 
-That is what the **Type** line is telling you when it says the types do not fit. It does not stop you, because what a task declares and what it really returns can differ — but if you go ahead with an object in a text field, expect the run to fail there.
+That is what the **Type** line checks. When the value and the field do not fit, **Apply** is switched off and the list says why — pick a value of the field's type, or type the field in directly. Letting it through would only move the failure to the run, with nothing on screen in between.
 
-### The whole result cannot be dropped into one field
+### Passing a whole object or list into one field
 
-`Fill in fields` always takes *one value out of* an earlier task, never the whole of it. To pass the whole result, switch to **Take from an earlier task** instead — that replaces the body rather than filling a slot in it.
+A text or number field takes *one value out of* an earlier task. A field that holds an object or a list has its own button instead — **Take this whole object from an earlier task** or **Take this whole list from an earlier task** — and takes a whole object or list, including a task's whole result (press the task name). To replace the entire body with a result, switch to **Take from an earlier task**.
 
 ---
 
@@ -100,13 +103,15 @@ There are three ways in. They do the same thing — use whichever suits you.
 ### From the field
 
 Each field has a small target button. Press it and the value list opens for that
-field.
+field. You can also drag that button onto a task on the canvas to open that
+task's values straight away.
 
 ### From the canvas
 
-Choose **Take from an earlier task** at the top of the panel. The tasks you are
+Choose **Take from an earlier task** under Body Parameters. The tasks you are
 allowed to pick light up and their names appear; the rest fade. Click one and its
-values open.
+values open. The list then says **Showing *task* — picked on the canvas**;
+**Show all earlier tasks** brings the others back.
 
 This is usually the fastest when you know *which task* has the value but not what
 it is called.
@@ -120,6 +125,9 @@ by name. Use it when the canvas is crowded or the task names are hard to read.
 
 ## The value list
 
+The list is titled **Pick a value — *field*** when it fills one field, and
+**Pick what to pass** when it replaces the whole body.
+
 Every previous task is laid out at once, not one at a time behind a selector.
 You often do not know which task produces the value you want, so the search box
 runs across all of them.
@@ -129,8 +137,8 @@ Each row shows the field, its type, and an example where one is available.
 | What you see | What it means |
 | --- | --- |
 | **Value to be saved** | The reference that will be stored. This is what the workflow keeps |
-| **Type** | The type of the value you picked against the type of the field it is going into |
-| `Multiple` badge | The path can match more than one item, so a list may arrive |
+| **Type** | `picked type → field type`, marked **fits**, **does not fit** or **cannot tell**. **does not fit** switches **Apply** off |
+| A note under it | *If the path matches more than one item, a list arrives* — shown when the path can match several items |
 | **Enter a reference directly** | One box for the reference itself: `task_name` for the whole result, `task_name.$.path` for one value. Folded away until you need it |
 
 ### When a task shows no values
@@ -177,17 +185,25 @@ deliberate:
 - **✎** opens the value list again, on the same field
 - **✕** clears it and gives you an empty box back
 
+A `Multiple` badge on it means the path can match more than one item, so a list
+may arrive. A **check this** mark appears on a field the editor adjusted when the
+workflow was opened (see the next section).
+
 Different fields can point at different tasks. Mixing typed values and references
 in the same body is normal.
 
 ---
 
-## "This workflow has references that will not work"
+## "This workflow has values that will not work"
 
 This appears when you open a workflow that reads a task which does not run
-first. The editor cannot produce one of these — it only ever offers tasks that
-run before. A definition that came from an import, another tool, or a hand-edited
-file can.
+first, or whose values are in the wrong form for their fields (a number written
+as text, for example). The editor cannot produce one of these — it only ever
+offers tasks that run before and values that fit. A definition that came from an
+import, another tool, or a hand-edited file can.
+
+If a task's body cannot be read at all, the title is **Part of this workflow
+could not be read** instead; fix that one as JSON.
 
 Such a workflow **will fail when run**: at that moment there is no result to
 take.
@@ -195,6 +211,12 @@ take.
 The notice lists every one — which task, which field, and what it points at. The
 fields themselves are marked in red where they sit. Open each one and pick a
 value from a task that runs first.
+
+| Button | What it does |
+| --- | --- |
+| **Put them right** | Converts values that are only in the wrong form and marks those fields **check this**. Shown only when every problem can be fixed this way |
+| **Fix it as JSON** | Leaves the editor for the JSON view of the workflow |
+| **Continue editing** | Closes the notice and leaves the fields marked |
 
 Saving is not blocked. You may be part way through rewiring, and being unable to
 save would leave an imported workflow impossible to work on.
@@ -207,9 +229,9 @@ save would leave an imported workflow impossible to work on.
 *says* it returns, which cannot prove the value will be there in a particular
 run. If a path finds nothing at run time, that task fails.
 
-**A whole object dropped into a text field will not fit.** The type line warns
-you. It does not stop you — what a task describes and what it really sends can
-differ, so the last call is yours.
+**A whole object will not fit a text field.** The type check switches **Apply**
+off rather than letting it through to fail at run time. If what a task describes
+differs from what it really sends, type the reference into the field directly.
 
 **A task name cannot contain a dot.** References split the task name from the
 path at the first dot, so a dot in the name breaks them.
@@ -222,5 +244,6 @@ and are flagged.
 
 ## Related
 
+- [Importing a workflow from a file](workflow-import.md)
 - [Running workflow tasks in parallel](workflow-parallel-steps.md)
 - [Reading the run status screen](workflow-run-status.md)

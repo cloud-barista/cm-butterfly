@@ -4,6 +4,8 @@ Before anything can be collected from a source service, the servers under it hav
 
 Collection reads the servers directly, so a server that cannot be reached now cannot be collected from now. Checking first saves finding out halfway through.
 
+> This page is about **On-premise (SSH)** source services. A **Cloud (CSP account)** source service reads from the cloud account instead of logging in to each server, so SSH reachability and the agent do not apply to a VM registered without SSH.
+
 ---
 
 ## 1. Reading the status
