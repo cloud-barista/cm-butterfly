@@ -189,14 +189,72 @@ watch(
 }
 
 /* A preference row in the global settings panel (gear icon) */
+/* Panel settings bar - set apart from the panel content below it */
 .sqd-designer-setting {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background-color: #f3f0ff;
+  border-bottom: 1px solid #d9d2fb;
+  border-radius: 4px;
+  color: #3b2a8a;
+  font-size: 13px;
+}
+.sqd-designer-setting-help {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #c6c7f5;
+  border-radius: 50%;
+  background: #fff;
+  color: #4b4ddb;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+  &:hover,
+  &.on {
+    background: #eeeefc;
+  }
+}
+.sqd-designer-setting-box {
+  flex-basis: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d8dbe4;
+  border-radius: 6px;
+  background: #fafbfd;
+  color: #3d4655;
+  font-size: 11.5px;
+  line-height: 1.55;
+  p {
+    margin: 0;
+  }
+  ul {
+    margin: 4px 0 0;
+    padding-left: 16px;
+    list-style: disc;
+  }
+  li + li {
+    margin-top: 3px;
+  }
+}
+.sqd-designer-setting-option {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  color: #374151;
-  font-size: 13px;
+  gap: 6px;
   cursor: pointer;
+  input {
+    accent-color: #6638b6;
+    cursor: pointer;
+  }
 }
 
 .source-template-workflow-edit-container {
