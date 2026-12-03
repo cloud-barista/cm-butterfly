@@ -1,7 +1,12 @@
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useDefinitionTableModel } from '@/shared/hooks/table/definitionTable/useDefinitionTableModel';
 import { IMci, IVm, useMCIStore } from '@/entities/mci/model';
 import { getCloudProvidersInVms } from '@/shared/hooks/vm';
+import {
+  infraLineageOf,
+  sourceMachineIdsOf,
+  useModelIndex,
+} from '@/entities/mci/lib/lineage';
 
 export type vmDetailTableType =
   | 'serverId'
@@ -22,7 +27,8 @@ export type vmDetailTableType =
   | 'region'
   | 'provider'
   | 'systemMessage'
-  | 'loadStatus';
+  | 'loadStatus'
+  | 'sourceMachine';
 
 interface IProps {
   nsId: string;
@@ -68,6 +74,9 @@ export function useVmInformationModel() {
       { label: 'Region / Zone', name: 'region' },
       { label: 'Provider', name: 'provider' },
       { label: 'Load Status', name: 'loadStatus' },
+      // The source machine this server replaces (cm-beetle's cm-source-machine-ids label), shown
+      // with its hostname from the source model when that model is still there.
+      { label: 'Source Machine', name: 'sourceMachine' },
     ];
   }
 
@@ -117,6 +126,24 @@ export function useVmInformationModel() {
     return [region, zone].filter(Boolean).join(' / ') || '--';
   }
 
+  const modelIndex = useModelIndex();
+
+  function sourceMachineText(vm: IVm): string {
+    const ids = sourceMachineIdsOf((vm as any).label);
+    if (!ids.length) return '--';
+    const { sourceModelId } = infraLineageOf(targetMci.value?.label);
+    if (sourceModelId) modelIndex.load();
+    return ids.map(id => modelIndex.machineText(sourceModelId, id)).join(', ');
+  }
+
+  // Hostnames arrive with the models, after the first draw.
+  watch(
+    computed(() => modelIndex.index.loaded),
+    loaded => {
+      if (loaded) remappingData();
+    },
+  );
+
   function organizeVmDefineTableData(vm: IVm) {
     const data: Record<vmDetailTableType, any> = {
       serverId: vm.id,
@@ -148,6 +175,7 @@ export function useVmInformationModel() {
       provider: getCloudProvidersInVms([vm]),
       systemMessage: vm.systemMessage || '',
       loadStatus: vm.lastloadtestStateResponse?.executionStatus ?? '--',
+      sourceMachine: sourceMachineText(vm),
     };
 
     applySystemMessageField(data.systemMessage);
