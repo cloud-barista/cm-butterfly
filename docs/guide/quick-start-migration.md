@@ -100,7 +100,7 @@ Migration normally runs at the **Source Service level**, so every server in it m
 ### A3 · Recommend a Target Model
 
 1. Open **Models → Source Models** and select your **planning model**. Recommendation starts only from a planning model — on a source model the link is switched off.
-2. Run **Recommend Model**. Each candidate shows an **estimated monthly cost**.
+2. Run **Recommend Model**, choose the target **Provider** and **Region**, and press **Recommend**. Each candidate shows an **estimated monthly cost**.
 3. Choose a candidate and **save it as a Target Model**.
 
 ![Recommendation with cost](images/06-recommend-cost.png)
@@ -166,7 +166,7 @@ Migration normally runs at the **Source Service level**, so every server in it m
 
 1. On the source service's **Detail** tab, press **Refresh**, then run **Collect SW**.
 2. In the viewer, press **Convert** and **Save**. As with infrastructure, a read-only `<name>-source` software source model and a software **planning model** are saved.
-3. Open the **planning model** and choose **Recommend Model**. On the *Software Migration Recommendation* screen, press **Get Migration List** — the recommended migration fills the right-hand panel. **Save** it as a software Target Model.
+3. Open the **planning model** and choose **Recommend Model**. On the *Software Migration Recommendation* screen, press **Recommend** — the recommended migration fills the right-hand panel. **Save** it as a software Target Model.
 
 ![Software migration recommendation](images/15-sw-recommendation.png)
 4. Open the software Target Model and choose **Make Workflow**. Select the **run_software_migration** task and check its **Task Configuration** — the install target (`nsId`, `infraId`) is **filled in automatically** from the infrastructure you created. Save the workflow.

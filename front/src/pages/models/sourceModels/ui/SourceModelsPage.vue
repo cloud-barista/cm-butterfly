@@ -5,7 +5,7 @@ import { SourceModelDetail } from '@/widgets/models/sourceModels';
 import { CustomViewSourceModel } from '@/widgets/models/sourceModels';
 import { RecommendedInfraModel } from '@/widgets/models/sourceModels';
 import { RecommendedSoftwareModel } from '@/widgets/models/recommendedSoftwareModel';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { SimpleEditForm } from '@/widgets/layout';
 import { showErrorMessage, showSuccessMessage } from '@/shared/utils';
 import { useSourceModelStore } from '@/entities';
@@ -18,7 +18,11 @@ import {
 import { GuidedStepBanner } from '@/features/guidedSetup';
 import RecommendedObjectStorageModel from '@/widgets/models/recommendedObjectStorageModel/ui/RecommendedObjectStorageModel.vue';
 import CustomViewObjectStorageModel from '@/widgets/models/customViewObjectStorageModel/ui/CustomViewObjectStorageModel.vue';
-import { ObjectStorageBuckets } from '@/widgets/models/objectStorageBuckets';
+import {
+  ModelContents,
+  contentTabOf,
+  CONTENT_TAB_LABEL,
+} from '@/widgets/models/modelContents';
 import type { IObjectStorageModel } from '@/entities/objectStorage/model/types';
 
 const pageName = 'Source Models';
@@ -56,8 +60,34 @@ const mainTabState = reactive({
       name: 'details',
       label: 'Details',
     },
-  ],
+  ] as { name: string; label: string }[],
 });
+
+/**
+ * Details plus a tab for what the selected model holds (Servers, Buckets or Software). The second
+ * tab depends on the kind of model, so a new selection always opens on Details: a tab that the
+ * new model does not have must not stay selected.
+ */
+const contentTab = computed(() =>
+  sourceModel.value ? contentTabOf(sourceModel.value as any) : null,
+);
+watch(
+  () => [selectedSourceModelId.value, contentTab.value],
+  () => {
+    mainTabState.tabs = [
+      { name: 'details', label: 'Details' },
+      ...(contentTab.value
+        ? [
+            {
+              name: contentTab.value,
+              label: CONTENT_TAB_LABEL[contentTab.value],
+            },
+          ]
+        : []),
+    ];
+    mainTabState.activeTab = 'details';
+  },
+);
 
 const modalState = reactive({
   customViewJsonModal: {
@@ -160,9 +190,23 @@ function handleUpdateSourceModel(e) {
               @update:view-recommend-list-modal="handleRecommendedListModal"
               @update:recommended-model-list="handleRecommendedModelList"
             />
-            <object-storage-buckets
-              v-if="isObjectStorage && sourceModel"
-              :model="objectStorageModel"
+          </template>
+          <template #servers>
+            <model-contents
+              :model="sourceModel"
+              data-testid="model-contents-servers"
+            />
+          </template>
+          <template #buckets>
+            <model-contents
+              :model="sourceModel"
+              data-testid="model-contents-buckets"
+            />
+          </template>
+          <template #software>
+            <model-contents
+              :model="sourceModel"
+              data-testid="model-contents-software"
             />
           </template>
         </p-tab>

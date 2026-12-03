@@ -273,7 +273,8 @@ function handleCreateTargetModel(e) {
             :disabled="!sourceSoftwareModelData || isLoading"
             @click="handleGetMigrationList"
           >
-            <div class="flex flex-row">
+            <!-- Icon above the word: "Recommend" is one word and does not wrap in this narrow button. -->
+            <div class="convert-label">
               <p-i
                 class="icon"
                 name="ic_arrow-right"
@@ -281,7 +282,7 @@ function handleCreateTargetModel(e) {
                 width="1rem"
                 height="1rem"
               />
-              <p>Get Migration List</p>
+              <p>Recommend</p>
             </div>
             <p-spinner v-if="isLoading" class="spinner" size="md" />
           </button>
@@ -441,9 +442,9 @@ function handleCreateTargetModel(e) {
 .convert-btn {
   @apply flex flex-col justify-center items-center rounded-[4px] text-[#fff] bg-violet-400;
   font-size: 14px;
-  padding: 0 24px;
+  padding: 0 8px;
   position: relative;
-  min-width: 80px;
+  min-width: 96px;
   margin: 0 8px;
   border: none;
   cursor: pointer;
@@ -466,6 +467,13 @@ function handleCreateTargetModel(e) {
   .icon {
     @apply mt-[2px] mr-[0.25rem];
   }
+}
+
+.convert-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 
 .convert-btn:hover {

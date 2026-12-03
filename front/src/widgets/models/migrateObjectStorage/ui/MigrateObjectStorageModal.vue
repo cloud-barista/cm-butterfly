@@ -58,6 +58,16 @@ const seedError = computed(() => {
   return 'Use lowercase letters, digits and hyphens, starting with a letter or digit. It becomes part of the bucket name.';
 });
 
+/**
+ * The name each bucket will get, as cm-beetle builds it: with a prefix it is "{prefix}-{name}"
+ * ("mig" + "os-01" -> "mig-os-01"), without one the recommended name as it is. Shown live so
+ * the prefix explains itself as it is typed.
+ */
+function bucketNameToCreate(name: string) {
+  const seed = state.nameSeed.trim();
+  return seed && !seedError.value ? `${seed}-${name}` : name;
+}
+
 // cm-beetle answers a rejected request with { success: false, error: "..." }.
 function errorText(e: unknown, fallback: string) {
   return (
@@ -154,21 +164,10 @@ function goToObjectStorages() {
           Creates
           {{ storage?.targetObjectStorages?.length ?? 0 }} bucket(s) in
           {{ storage?.targetCloud?.csp }} /
-          {{ storage?.targetCloud?.region }} (namespace {{ nsId }}). The objects
-          inside the buckets are moved by a data migration, which is not part of
-          this step.
+          {{ storage?.targetCloud?.region }} (namespace {{ nsId }}). Moving the
+          objects inside the buckets (data migration) is planned for a later
+          release.
         </p>
-        <ul class="buckets">
-          <li
-            v-for="b in storage?.targetObjectStorages ?? []"
-            :key="b.sourceBucketName"
-          >
-            {{ b.sourceBucketName }} -> {{ b.bucketName }}
-            <span class="flags"
-              >versioning {{ b.versioningEnabled ? 'on' : 'off' }}</span
-            >
-          </li>
-        </ul>
         <p-field-group label="Name prefix">
           <p-text-input
             v-model="state.nameSeed"
@@ -183,7 +182,38 @@ function goToObjectStorages() {
           >
             {{ seedError }}
           </p>
+          <p v-else class="seed-help" data-testid="os-migrate-name-seed-help">
+            Added in front of each bucket name, e.g. mig → mig-os-01. Leave it
+            empty to use the names as they are.
+          </p>
         </p-field-group>
+        <table class="buckets" data-testid="os-migrate-buckets">
+          <thead>
+            <tr>
+              <th>Source bucket</th>
+              <th>Bucket to create</th>
+              <th>Versioning</th>
+              <th>CORS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="b in storage?.targetObjectStorages ?? []"
+              :key="b.sourceBucketName"
+              :data-testid="`os-migrate-bucket-${b.sourceBucketName}`"
+            >
+              <td>{{ b.sourceBucketName }}</td>
+              <td
+                class="to-create"
+                :data-testid="`os-migrate-bucket-name-${b.sourceBucketName}`"
+              >
+                {{ bucketNameToCreate(b.bucketName) }}
+              </td>
+              <td>{{ b.versioningEnabled ? 'on' : 'off' }}</td>
+              <td>{{ b.corsEnabled ? 'on' : 'off' }}</td>
+            </tr>
+          </tbody>
+        </table>
         <p
           class="status"
           :data-status="state.status"
@@ -236,19 +266,37 @@ function goToObjectStorages() {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 0.5rem;
+  /* No top padding: the modal header already leaves room under the title, and this body opens
+     with a small grey line that otherwise floats as if something above it were missing. */
+  padding: 0 0.5rem 0.5rem;
 }
 .note {
   font-size: 0.875rem;
   color: #6b7280;
 }
 .buckets {
+  width: 100%;
   font-size: 0.875rem;
-  list-style: disc;
-  padding-left: 1.25rem;
+  border: 1px solid #e5e7eb;
+  border-collapse: collapse;
+  th,
+  td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #f3f4f6;
+    text-align: left;
+  }
+  th {
+    background: #f9fafb;
+    font-weight: 600;
+  }
+  .to-create {
+    font-weight: 700;
+    color: #111827;
+  }
 }
-.flags {
-  margin-left: 0.5rem;
+.seed-help {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
   color: #6b7280;
 }
 .status {

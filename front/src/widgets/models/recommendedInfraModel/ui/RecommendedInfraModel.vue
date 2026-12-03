@@ -556,7 +556,7 @@ function handleSave(e: { name: string; description: string }) {
       <template #add-info>
         <div class="flex gap-4 flex-col w-full">
           <!--
-            Place the Provider, Region and Search buttons on the same line.
+            Place the Provider, Region and Recommend buttons on the same line.
             Provider sits in the same fixed-width cell as Candidate Limit on the row below, so
             "Region" and "Minimum Match Rate (%)" start at the same x. Aligning to whatever width
             the Provider dropdown happens to take does not work — its width follows the selected
@@ -592,14 +592,14 @@ function handleSave(e: { name: string; description: string }) {
               "
             />
 
-            <!-- Push the Search button to the far right -->
+            <!-- Push the Recommend button to the far right -->
             <div class="flex-grow" />
             <p-button
               data-testid="recommend-search"
               :disabled="!provider.selected || !region.selected"
               @click="getRecommendModelList"
             >
-              Search
+              Recommend
             </p-button>
           </section>
           <!--
