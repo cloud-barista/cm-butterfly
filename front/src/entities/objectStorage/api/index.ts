@@ -75,9 +75,9 @@ export function inspectSourceBuckets(
 
 export async function getObjectStorageSupport(): Promise<ObjectStorageSupport> {
   const res = await axiosInstance.post(SUPPORT, {});
-  const body = res.data?.responseData ?? {};
-  // { success, data: { <csp>: {...} } } or the map itself, depending on the version.
-  return (body.data ?? body.supports ?? body) as ObjectStorageSupport;
+  // cm-beetle 0.6.6 answers { resourceType, supports: { <csp>: {...} } }. Read that field only:
+  // trying other shapes in turn would hide a changed response instead of showing it.
+  return (res.data?.responseData?.supports ?? {}) as ObjectStorageSupport;
 }
 
 /**

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { i18n } from '@/app/i18n';
 import {
-  PButtonModal,
   PButton,
   PFieldGroup,
   PSelectDropdown,
   PTextInput,
 } from '@cloudforet-test/mirinae';
+import { CreateForm, SimpleEditForm } from '@/widgets/layout';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useGetProviderList } from '@/entities/provider/api';
 import RegionSelect from '@/entities/provider/ui/RegionSelect.vue';
@@ -37,6 +36,12 @@ import { showErrorMessage, showSuccessMessage } from '@/shared/utils';
  *
  * The request carries the lineage as the infra recommendation does. cm-beetle 0.6.4 does not
  * read it for object storage yet, so for now the lineage is kept by cm-damselfly alone.
+ *
+ * The window follows the infra and software recommendations: a full-screen form with the
+ * planning model as its badge, the conditions and Recommend on top, the result below, and
+ * "Save as a Target Model" at the bottom asking for the name and description in its own form.
+ * It used to be a small popup that took the model name inline under the result, so the name
+ * read as one more recommendation condition and the description could not be written at all.
  */
 interface IProps {
   source: IObjectStorageModel;
@@ -63,10 +68,30 @@ const providerItems = computed(() =>
     .map(p => ({ name: p, label: p })),
 );
 
-const target = reactive({ csp: '', region: '', modelName: '' });
+const target = reactive({ csp: '', region: '' });
 const recommended = ref<IRecommendedObjectStorage | null>(null);
-const state = reactive({ recommending: false, saving: false, saved: false });
+const state = reactive({ recommending: false, saving: false });
+const saveForm = reactive({ open: false });
 const targetSupport = computed(() => support.value[target.csp] ?? null);
+
+/**
+ * What the target keeps of each bucket's settings. It used to end with "Settings it does not
+ * support are turned off." on every provider, so a provider that keeps everything read as if
+ * something would be lost. Only the settings that are actually turned off are named now.
+ */
+const supportNote = computed(() => {
+  const s = targetSupport.value;
+  if (!s) return 'Choose a target provider and region.';
+  const kept = [s.cors && 'CORS', s.versioning && 'versioning'].filter(Boolean);
+  const off = [!s.cors && 'CORS', !s.versioning && 'versioning'].filter(
+    Boolean,
+  );
+  if (!off.length)
+    return `${target.csp} keeps CORS and versioning for each bucket.`;
+  if (!kept.length)
+    return `${target.csp} does not support CORS or versioning per bucket. Both will be turned off.`;
+  return `${target.csp} keeps ${kept.join(', ')} for each bucket. ${off.join(', ')} is not supported and will be turned off.`;
+});
 
 function errorText(e: unknown, fallback: string) {
   return (
@@ -97,11 +122,6 @@ async function handleRecommend() {
       target.region,
       beetleLineageOf(sourceModel.value) as Record<string, string>,
     );
-    if (!target.modelName) {
-      target.modelName = `os-tgt-${target.csp}-${Date.now()
-        .toString()
-        .slice(-6)}`;
-    }
   } catch (e) {
     showErrorMessage('failed', errorText(e, 'Recommendation failed.'));
   } finally {
@@ -109,7 +129,13 @@ async function handleRecommend() {
   }
 }
 
-async function handleSave() {
+function openSaveForm() {
+  // mirinae shows a disabled button by class only, so the guard is here.
+  if (!recommended.value) return;
+  saveForm.open = true;
+}
+
+async function handleSave(e: { name: string; description: string }) {
   if (!recommended.value || !sourceModel.value) return;
   let lineageReq;
   try {
@@ -121,8 +147,8 @@ async function handleSave() {
   state.saving = true;
   try {
     const res = await createObjectStorageModel('target', {
-      userModelName: target.modelName.trim(),
-      description: recommended.value.description ?? '',
+      userModelName: e.name.trim(),
+      description: e.description,
       userId: auth.getUser().id,
       userModelVersion: INITIAL_MODEL_VERSION,
       // A target saved as recommended is a basic model, as for infra; an edited copy is the custom one.
@@ -130,9 +156,10 @@ async function handleSave() {
       targetObjectStorageModel: recommended.value,
       ...lineageReq,
     });
-    state.saved = true;
+    saveForm.open = false;
     showSuccessMessage('success', 'Target model saved');
     emit('saved', res.data?.responseData);
+    handleClose();
   } catch (e) {
     showErrorMessage('failed', describeModelError(e).message);
   } finally {
@@ -146,138 +173,145 @@ function handleClose() {
 </script>
 
 <template>
-  <p-button-modal
-    :visible="true"
-    header-title="Recommended Object Storage"
-    size="lg"
-    :disabled="!recommended || !target.modelName.trim() || state.saved"
-    :loading="state.saving"
-    @confirm="handleSave"
-    @cancel="handleClose"
-    @close="handleClose"
-  >
-    <template #body>
-      <div class="os-recommend" data-testid="os-recommend-body">
-        <p class="note">
-          Planning model: <b>{{ sourceModel?.userModelName }}</b> ({{
-            sourceStorage?.sourceCloud?.csp
-          }}
-          / {{ sourceStorage?.sourceCloud?.region }}) ·
-          {{ sourceBuckets.length }} bucket(s)
-        </p>
-        <div class="form-row">
-          <p-field-group label="Target Provider" required>
-            <p-select-dropdown
-              :menu="providerItems"
-              :selected.sync="target.csp"
-              placeholder="Select a provider"
-              use-fixed-menu-style
-              data-testid="os-recommend-provider"
-              @select="v => (target.csp = v)"
-            />
-          </p-field-group>
-          <p-field-group label="Target Region" required>
-            <region-select
-              v-model="target.region"
-              :provider="target.csp"
-              testid="os-recommend-region"
-            />
-          </p-field-group>
-          <p-button
-            style-type="secondary"
-            icon-left="ic_search"
-            :disabled="!target.csp || !target.region"
-            :loading="state.recommending"
-            data-testid="os-recommend-run"
-            @click="handleRecommend"
-          >
-            Recommend
-          </p-button>
-        </div>
-        <p class="note" data-testid="os-recommend-support">
-          {{
-            targetSupport
-              ? `${target.csp} supports per bucket: CORS ${
-                  targetSupport.cors ? 'yes' : 'no'
-                }, versioning ${
-                  targetSupport.versioning ? 'yes' : 'no'
-                }. Settings it does not support are turned off.`
-              : 'Choose a target provider and region.'
-          }}
-        </p>
-
-        <template v-if="recommended">
-          <ul
-            v-if="recommended.warnings && recommended.warnings.length"
-            class="warnings"
-            data-testid="os-recommend-warnings"
-          >
-            <li v-for="(w, i) in recommended.warnings" :key="i">{{ w }}</li>
-          </ul>
-          <table class="table" data-testid="os-recommend-table">
-            <thead>
-              <tr>
-                <th>Source bucket</th>
-                <th>Target bucket name</th>
-                <th>Versioning</th>
-                <th>CORS</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(b, i) in recommended.targetObjectStorages"
-                :key="b.sourceBucketName"
-                :data-testid="`os-recommend-bucket-${b.sourceBucketName}`"
-              >
-                <td>{{ b.sourceBucketName }}</td>
-                <td>
-                  <p-text-input
-                    v-model="recommended.targetObjectStorages[i].bucketName"
-                    :data-testid="`os-recommend-bucket-name-${b.sourceBucketName}`"
-                  />
-                </td>
-                <td>
-                  <input
-                    v-model="
-                      recommended.targetObjectStorages[i].versioningEnabled
-                    "
-                    type="checkbox"
-                    :disabled="targetSupport && !targetSupport.versioning"
-                  />
-                </td>
-                <td>{{ b.corsEnabled ? 'on' : 'off' }}</td>
-              </tr>
-            </tbody>
-          </table>
+  <div>
+    <create-form
+      class="page-modal-layout"
+      data-testid="os-recommend-modal"
+      title="Recommend Model"
+      :need-widget-layout="true"
+      :badge-title="sourceModel?.userModelName"
+      first-title="Recommended Object Storage"
+      @update:modal-state="handleClose"
+    >
+      <template #add-info>
+        <div class="os-recommend" data-testid="os-recommend-body">
           <p class="note">
-            The bucket name is the intended name. Bucket names must be globally
-            unique, so the bucket is created under a generated name.
-          </p>
-          <p-field-group label="Target Model Name" required>
-            <p-text-input
-              v-model="target.modelName"
-              data-testid="os-recommend-model-name"
-            />
-          </p-field-group>
-          <p class="saved" data-testid="os-recommend-saved">
-            {{
-              state.saved
-                ? 'Saved. The target model is listed on Target Models.'
-                : ''
+            Planning model: <b>{{ sourceModel?.userModelName }}</b> ({{
+              sourceStorage?.sourceCloud?.csp
             }}
+            / {{ sourceStorage?.sourceCloud?.region }}) ·
+            {{ sourceBuckets.length }} bucket(s)
           </p>
-        </template>
-      </div>
-    </template>
-    <template #close-button>
-      <span data-testid="os-recommend-close">{{
-        i18n.t('COMPONENT.BUTTON_MODAL.CANCEL')
-      }}</span>
-    </template>
-    <template #confirm-button>
-      <span data-testid="os-recommend-save">Save as a Target Model</span>
-    </template>
-  </p-button-modal>
+          <div class="form-row">
+            <p-field-group label="Target Provider" required>
+              <p-select-dropdown
+                :menu="providerItems"
+                :selected.sync="target.csp"
+                placeholder="Select a provider"
+                use-fixed-menu-style
+                data-testid="os-recommend-provider"
+                @select="v => (target.csp = v)"
+              />
+            </p-field-group>
+            <p-field-group label="Target Region" required>
+              <region-select
+                v-model="target.region"
+                :provider="target.csp"
+                testid="os-recommend-region"
+              />
+            </p-field-group>
+            <p-button
+              style-type="secondary"
+              icon-left="ic_search"
+              :disabled="!target.csp || !target.region"
+              :loading="state.recommending"
+              data-testid="os-recommend-run"
+              @click="handleRecommend"
+            >
+              Recommend
+            </p-button>
+          </div>
+          <p class="note" data-testid="os-recommend-support">
+            {{ supportNote }}
+          </p>
+          <p
+            v-if="!recommended"
+            class="note"
+            data-testid="os-recommend-next-step"
+          >
+            Choose a target provider and region, then press Recommend. The
+            target buckets appear below, and the model can be saved after that.
+          </p>
+
+          <template v-if="recommended">
+            <ul
+              v-if="recommended.warnings && recommended.warnings.length"
+              class="warnings"
+              data-testid="os-recommend-warnings"
+            >
+              <li v-for="(w, i) in recommended.warnings" :key="i">{{ w }}</li>
+            </ul>
+            <table class="table" data-testid="os-recommend-table">
+              <thead>
+                <tr>
+                  <th>Source bucket</th>
+                  <th>Target bucket name</th>
+                  <th>Versioning</th>
+                  <th>CORS</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(b, i) in recommended.targetObjectStorages"
+                  :key="b.sourceBucketName"
+                  :data-testid="`os-recommend-bucket-${b.sourceBucketName}`"
+                >
+                  <td>{{ b.sourceBucketName }}</td>
+                  <td>
+                    <p-text-input
+                      v-model="recommended.targetObjectStorages[i].bucketName"
+                      :data-testid="`os-recommend-bucket-name-${b.sourceBucketName}`"
+                    />
+                  </td>
+                  <td>
+                    <input
+                      v-model="
+                        recommended.targetObjectStorages[i].versioningEnabled
+                      "
+                      type="checkbox"
+                      :disabled="targetSupport && !targetSupport.versioning"
+                    />
+                  </td>
+                  <td>{{ b.corsEnabled ? 'on' : 'off' }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="note">
+              The bucket name is the intended name. Bucket names must be
+              globally unique, so the bucket is created under a generated name.
+            </p>
+          </template>
+        </div>
+      </template>
+      <template #buttons>
+        <p-button
+          style-type="tertiary"
+          data-testid="os-recommend-close"
+          @click="handleClose"
+        >
+          cancel
+        </p-button>
+        <p-button
+          :disabled="!recommended"
+          :loading="state.saving"
+          data-testid="os-recommend-save"
+          @click="openSaveForm"
+        >
+          Save as a Target Model
+        </p-button>
+      </template>
+    </create-form>
+    <simple-edit-form
+      v-if="saveForm.open"
+      header-title="Save Target Model"
+      name=""
+      :description="recommended?.description ?? ''"
+      name-label="Model name"
+      name-placeholder="Model name"
+      @update:save-modal="handleSave"
+      @update:close-modal="saveForm.open = false"
+    />
+  </div>
 </template>
 
 <style scoped lang="postcss">
@@ -285,6 +319,7 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  width: 100%;
   padding: 0.5rem;
 }
 .note {
@@ -296,6 +331,11 @@ function handleClose() {
   grid-template-columns: 1fr 1fr auto;
   align-items: end;
   column-gap: 0.75rem;
+  /* p-field-group keeps 16px under its input for help text. Aligned at the bottom, that left the
+     fields 16px above the Recommend button. Nothing in this row shows help text. */
+  .p-field-group {
+    margin-bottom: 0;
+  }
 }
 .table {
   width: 100%;
@@ -314,10 +354,6 @@ function handleClose() {
   color: #a16207;
   list-style: disc;
   padding-left: 1.25rem;
-}
-.saved {
-  font-size: 0.875rem;
-  color: #15803d;
 }
 .link {
   color: #1d4ed8;

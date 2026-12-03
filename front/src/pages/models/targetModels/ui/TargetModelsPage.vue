@@ -4,7 +4,7 @@ import { TargetModelList } from '@/widgets/models/targetModels';
 import { TargetModelDetail } from '@/widgets/models/targetModels';
 import { SimpleEditForm } from '@/widgets/layout';
 import { CustomViewTargetModel } from '@/widgets/models/targetModels';
-import { reactive, ref, computed } from 'vue';
+import { reactive, ref, computed, watch } from 'vue';
 import WorkflowEditor from '@/features/workflow/workflowEditor/ui/WorkflowEditor.vue';
 import { useTargetModelStore } from '@/entities';
 import {
@@ -15,7 +15,11 @@ import {
 import type { IObjectStorageModel } from '@/entities/objectStorage/model/types';
 import MigrateObjectStorageModal from '@/widgets/models/migrateObjectStorage/ui/MigrateObjectStorageModal.vue';
 import CustomViewObjectStorageModel from '@/widgets/models/customViewObjectStorageModel/ui/CustomViewObjectStorageModel.vue';
-import { ObjectStorageBuckets } from '@/widgets/models/objectStorageBuckets';
+import {
+  ModelContents,
+  contentTabOf,
+  CONTENT_TAB_LABEL,
+} from '@/widgets/models/modelContents';
 import { showErrorMessage, showSuccessMessage } from '@/shared/utils';
 import { useRouter } from 'vue-router/composables';
 import { WORKFLOW_MANAGEMENT_ROUTE } from '@/app/providers/router/routes/constants';
@@ -116,8 +120,36 @@ const mainTabState = reactive({
       name: 'details',
       label: 'Details',
     },
-  ],
+  ] as { name: string; label: string }[],
 });
+
+/**
+ * Details plus a tab for what the selected model holds (Servers, Buckets or Software). The second
+ * tab depends on the kind of model, so a new selection always opens on Details: a tab that the
+ * new model does not have must not stay selected.
+ */
+const contentTab = computed(() =>
+  selectedTargetModel.value
+    ? contentTabOf(selectedTargetModel.value as any)
+    : null,
+);
+watch(
+  () => [selectedTargetModelId.value, contentTab.value],
+  () => {
+    mainTabState.tabs = [
+      { name: 'details', label: 'Details' },
+      ...(contentTab.value
+        ? [
+            {
+              name: contentTab.value,
+              label: CONTENT_TAB_LABEL[contentTab.value],
+            },
+          ]
+        : []),
+    ];
+    mainTabState.activeTab = 'details';
+  },
+);
 
 const modalStates = reactive({
   editModelModal: {
@@ -213,9 +245,23 @@ function handleUpdateTargetModel(e) {
                 e => (modalStates.migrateBucketsModal.open = e)
               "
             />
-            <object-storage-buckets
-              v-if="isObjectStorage"
-              :model="objectStorageModel"
+          </template>
+          <template #servers>
+            <model-contents
+              :model="selectedTargetModel"
+              data-testid="model-contents-servers"
+            />
+          </template>
+          <template #buckets>
+            <model-contents
+              :model="selectedTargetModel"
+              data-testid="model-contents-buckets"
+            />
+          </template>
+          <template #software>
+            <model-contents
+              :model="selectedTargetModel"
+              data-testid="model-contents-software"
             />
           </template>
         </p-tab>
