@@ -137,13 +137,16 @@ menus:
     priority: 0
 
   # Temporary tools for testing a sub-framework on its own (cm-beetle's object storage
-  # flow with typed-in keys). Last on purpose; nothing here is part of a migration.
-  - id: develop
-    parentid: system
-    displayname: Develop
-    restype: menu
-    isaction: "true"
-    priority: 1
+  # flow with typed-in keys). Hidden now that object storage migration is in the regular
+  # screens: nothing here is part of a migration. The page and its route are kept, so it still
+  # opens at /main/system/develop; to show it again, restore this entry and MENU_ID.DEVELOP in
+  # MenuCategory's REACHABLE_MENU_IDS.
+  # - id: develop
+  #   parentid: system
+  #   displayname: Develop
+  #   restype: menu
+  #   isaction: "true"
+  #   priority: 1
 
   ################## step3 : menu : migrations > workloadoperations ################
   # The infra list sits directly under its category, like every other list. It used to
