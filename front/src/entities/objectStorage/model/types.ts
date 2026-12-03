@@ -98,6 +98,20 @@ export interface IMigratedBucket {
   connectionName?: string;
   cspResourceName?: string;
   description?: string;
+  /** cb-tumblebug's connection: the provider and the region the bucket was created in. */
+  connectionConfig?: {
+    providerName?: string;
+    regionZoneInfo?: { assignedRegion?: string; assignedZone?: string };
+    regionDetail?: { regionName?: string; description?: string };
+  };
+  /** cb-tumblebug resource conditions. A failed creation keeps its cause in Ready's message. */
+  conditions?: {
+    type: string;
+    status: string;
+    reason?: string;
+    message?: string;
+    lastTransitionTime?: string;
+  }[];
 }
 
 export type ObjectStorageSupport = Record<
