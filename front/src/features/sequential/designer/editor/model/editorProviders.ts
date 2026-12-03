@@ -45,6 +45,89 @@ function lockInputs(content: HTMLElement): HTMLElement {
   return locked;
 }
 
+/**
+ * The panel's own settings, shown at the top of every panel.
+ *
+ * The auto-open switch used to sit only on the workflow (JSON) panel, which opens only when
+ * nothing is selected and folds itself away. Someone who had turned it off saw tasks stop
+ * opening their properties and had no way to find where to turn it back on. So the same bar now
+ * heads the task panel as well, set apart from the content below it.
+ *
+ * The value belongs to the *viewer*, not the workflow, so it is kept in the browser and stays
+ * usable in view-only mode - the bar sits outside the locked content.
+ */
+function panelSettingsBar(): HTMLElement {
+  const bar = document.createElement('div');
+  bar.className = 'sqd-designer-setting';
+  bar.setAttribute('data-testid', 'wf-panel-settings');
+
+  const label = document.createElement('label');
+  label.className = 'sqd-designer-setting-option';
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.setAttribute('data-testid', 'wf-panel-auto-open');
+  checkbox.checked = isAutoOpenPropertiesEnabled();
+  checkbox.addEventListener('change', () => {
+    setAutoOpenPropertiesEnabled(checkbox.checked);
+  });
+  const caption = document.createElement('span');
+  caption.textContent =
+    'Auto-open the configuration panel when a task is selected';
+  label.appendChild(checkbox);
+  label.appendChild(caption);
+
+  // The caption can only say *what* the switch does. Why someone would turn it off, how to
+  // open the panel while it is off, and where the choice is kept go in a help box, opened and
+  // closed with "?" like the Body Parameters help.
+  const help = document.createElement('button');
+  help.type = 'button';
+  help.className = 'sqd-designer-setting-help';
+  help.setAttribute('data-testid', 'wf-panel-auto-open-help');
+  help.setAttribute('aria-label', 'About this setting');
+  help.setAttribute('aria-expanded', 'false');
+  help.textContent = '?';
+
+  const box = document.createElement('div');
+  box.className = 'sqd-designer-setting-box';
+  box.setAttribute('data-testid', 'wf-panel-auto-open-box');
+  box.hidden = true;
+  const lead = document.createElement('p');
+  lead.textContent =
+    "Sets whether the configuration panel opens by itself each time you select a task on the workflow canvas. The panel is where you view and edit a task's parameters.";
+  const list = document.createElement('ul');
+  for (const line of [
+    'On: selecting a task opens its configuration panel right away. Suited to building a workflow, where you fill in each task as you go.',
+    'Off: selecting a task only highlights it and the panel stays closed, so it does not cover the canvas. Suited to reviewing or rearranging the flow. Open the panel when you need it with the tab on its left edge.',
+    'The choice is saved in this browser (local storage), not in the workflow. It applies only to you, on this browser.',
+  ]) {
+    const item = document.createElement('li');
+    item.textContent = line;
+    list.appendChild(item);
+  }
+  box.appendChild(lead);
+  box.appendChild(list);
+
+  help.addEventListener('click', () => {
+    box.hidden = !box.hidden;
+    help.classList.toggle('on', !box.hidden);
+    help.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+  });
+
+  bar.appendChild(label);
+  bar.appendChild(help);
+  bar.appendChild(box);
+  return bar;
+}
+
+function withPanelSettings(content: HTMLElement): HTMLElement {
+  const panel = document.createElement('div');
+  panel.style.width = '100%';
+  panel.style.height = '100%';
+  panel.appendChild(panelSettingsBar());
+  panel.appendChild(content);
+  return panel;
+}
+
 export function editorProviders() {
   const editor = document.createElement('div');
   editor.style.width = '100%';
@@ -52,22 +135,6 @@ export function editorProviders() {
 
   return {
     defaultRootEditorProvider: function (definition, rootContext, isReadonly) {
-      // Preference setting. This value belongs to the *viewer*, not the
-      // workflow, so it's kept in the browser rather than saved with the workflow.
-      const settings = document.createElement('label');
-      settings.className = 'sqd-designer-setting';
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.checked = isAutoOpenPropertiesEnabled();
-      checkbox.addEventListener('change', () => {
-        setAutoOpenPropertiesEnabled(checkbox.checked);
-      });
-      const caption = document.createElement('span');
-      caption.textContent = 'Open properties when a step is selected';
-      settings.appendChild(checkbox);
-      settings.appendChild(caption);
-      editor.appendChild(settings);
-
       const textArea = document.createElement('textarea');
       textArea.style.width = '100%';
       textArea.style.height = 'calc(95% - 36px)';
@@ -75,7 +142,7 @@ export function editorProviders() {
       textArea.value = JSON.stringify(definition, null, 2);
 
       editor.appendChild(textArea);
-      return editor;
+      return withPanelSettings(editor);
     },
     defaultStepEditorProvider: function (
       step,
@@ -210,8 +277,7 @@ export function editorProviders() {
       // and no API can look anything up by that path. Shown without a word, it read as a broken
       // screen. What identifies the task (its component) is written under the name instead.
 
-      if (isReadonly) return lockInputs(editor);
-      return editor;
+      return withPanelSettings(isReadonly ? lockInputs(editor) : editor);
     },
   };
 }
