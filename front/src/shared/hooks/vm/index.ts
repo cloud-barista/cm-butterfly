@@ -18,13 +18,31 @@ export function getCloudProvidersInVms(vms?: IVm[] | null) {
 function providerColor(provider: string) {
   const upperCaseProvider = provider.toUpperCase();
 
-  let color = '#EDEDEF';
+  // The badge text is white, so the fallback must be dark enough to read: the old light grey
+  // made every provider missing below (alibaba, gcp, ...) unreadable.
+  let color = '#6B7280';
   switch (upperCaseProvider) {
     case 'AWS':
       color = '#FF9900';
       break;
     case 'GOOGLE':
+    case 'GCP':
       color = '#4387F4';
+      break;
+    case 'ALIBABA':
+      color = '#FF6A00';
+      break;
+    case 'NCP':
+      color = '#03C75A';
+      break;
+    case 'IBM':
+      color = '#0F62FE';
+      break;
+    case 'TENCENT':
+      color = '#006EFF';
+      break;
+    case 'KT':
+      color = '#E60012';
       break;
     case 'AZURE':
       color = '#00BCF0';
