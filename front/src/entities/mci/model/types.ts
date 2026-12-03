@@ -15,7 +15,10 @@ export type McisTableType =
   | 'description'
   | 'deploymentAlgorithm'
   | 'type'
-  | 'action';
+  | 'action'
+  | 'sourceModel'
+  | 'targetModel'
+  | 'migratedAt';
 
 interface Location {
   display: string;

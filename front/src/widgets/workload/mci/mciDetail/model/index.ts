@@ -1,13 +1,19 @@
 import { McisTableType, useMCIStore } from '@/entities/mci/model';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useDefinitionTableModel } from '@/shared/hooks/table/definitionTable/useDefinitionTableModel';
 import { getCloudProvidersInVms } from '@/shared/hooks/vm';
+import {
+  formatMigratedAt,
+  infraLineageOf,
+  useModelIndex,
+} from '@/entities/mci/lib/lineage';
 
 export function useMciDetailModel() {
   const mciStore = useMCIStore();
   const mciId = ref<string | null>();
   const nsId = ref<string>('');
   const tableModel = useDefinitionTableModel<Record<McisTableType, any>>();
+  const modelIndex = useModelIndex();
 
   function initTable() {
     tableModel.initState();
@@ -31,6 +37,11 @@ export function useMciDetailModel() {
         name: 'deploymentAlgorithm',
         disableCopy: true,
       },
+      // Where the infra came from (labels cm-beetle sets on deploy). Plain text for now: linking
+      // to the models is left for later, as a link has to restore the list state it lands on.
+      { label: 'Source Model', name: 'sourceModel' },
+      { label: 'Target Model', name: 'targetModel' },
+      { label: 'Migrated At', name: 'migratedAt', disableCopy: true },
     ];
   }
 
@@ -62,9 +73,24 @@ export function useMciDetailModel() {
         // @ts-ignore
         deploymentAlgorithm: mci.deploymentAlgorithm || '-',
       };
+      const lineage = infraLineageOf(mci.label);
+      if (lineage.sourceModelId || lineage.targetModelId) modelIndex.load();
+      data.sourceModel = modelIndex.modelText(lineage.sourceModelId) || '-';
+      data.targetModel = modelIndex.modelText(lineage.targetModelId) || '-';
+      data.migratedAt = formatMigratedAt(lineage.migratedAt) || '-';
     }
     return data;
   }
+
+  // The names arrive after the first draw; draw again once the models are in.
+  watch(
+    computed(() => modelIndex.index.loaded),
+    loaded => {
+      if (loaded && mciId.value) {
+        tableModel.tableState.data = setDefineTableData(mciId.value);
+      }
+    },
+  );
 
   watch(mciId, nv => {
     if (nv) {
