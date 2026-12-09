@@ -64,8 +64,12 @@ const getModels = useAxiosPost<any, any>('cm-damselfly/GetModels', {
 });
 
 export function useModelIndex() {
-  function load() {
-    if (index.loaded || index.loading) return;
+  /**
+   * `force` reads the list again. A model saved after the first load is not in it, and the
+   * deploy that follows on the same page would otherwise show its id as not found.
+   */
+  function load(force = false) {
+    if (index.loading || (index.loaded && !force)) return;
     index.loading = true;
     getModels
       .execute({ queryParams: { modelStage: 'source,planning,target' } })
