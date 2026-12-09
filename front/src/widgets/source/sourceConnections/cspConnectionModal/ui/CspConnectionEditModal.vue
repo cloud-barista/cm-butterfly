@@ -34,16 +34,21 @@ const state = reactive({
   description: connection.value?.description ?? '',
   ipAddress: connection.value?.ip_address ?? '',
   sshPort: connection.value?.ssh_port ? String(connection.value.ssh_port) : '',
-  user: connection.value?.user ?? '',
+  // The user and the key come down encrypted, so they open empty and are sent only when typed:
+  // a blank field keeps what is stored. Filling the user in from the list would send the
+  // ciphertext back as the user name and break the SSH login.
+  user: '',
   privateKey: '',
 });
 
 const isVm = computed(() => connection.value?.resource_type === 'vm');
 const hadSsh = computed(() => !!connection.value?.ip_address);
+// A user is stored (encrypted) even when the connection has no address yet.
+const hasStoredUser = computed(() => !!connection.value?.user);
 // cm-honeybee needs a user and a key with an address. A key already stored counts.
 const sshError = computed(() => {
   if (!isVm.value || !state.ipAddress.trim()) return '';
-  if (!state.user.trim()) return 'Enter the SSH user.';
+  if (!hasStoredUser.value && !state.user.trim()) return 'Enter the SSH user.';
   if (!hadSsh.value && !state.privateKey.trim())
     return 'Enter the SSH private key.';
   const port = state.sshPort.trim();
@@ -78,7 +83,7 @@ async function handleSave() {
         ...(isVm.value && state.ipAddress.trim()
           ? {
               ip_address: state.ipAddress.trim(),
-              user: state.user.trim(),
+              ...(state.user.trim() ? { user: state.user.trim() } : {}),
               ...(state.sshPort.trim()
                 ? { ssh_port: state.sshPort.trim() }
                 : {}),
@@ -171,6 +176,9 @@ async function handleSave() {
           <p-field-group label="User">
             <p-text-input
               v-model="state.user"
+              :placeholder="
+                hasStoredUser ? 'Leave blank to keep the stored user' : ''
+              "
               data-testid="csp-connection-edit-ssh-user"
             />
           </p-field-group>
