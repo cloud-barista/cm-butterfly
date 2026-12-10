@@ -29,7 +29,7 @@
              what it returns are all decided by it, so it is shown next to the name. -->
         <p class="component-kind" data-testid="wf-task-component">
           <span class="component-kind-label">Component</span>
-          <code>{{ getCurrentTaskComponentName() }}</code>
+          <code>{{ realComponentName() }}</code>
         </p>
       </div>
 
@@ -163,7 +163,7 @@
         <div class="ref-source-bar">
           <label
             class="ref-source-option"
-            :class="{ 'is-disabled': !hasBodyParams }"
+            :class="{ 'is-disabled': !hasBodyParams && !useJsonBody }"
           >
             <!-- v-model alone is not enough. Clicking a radio that is already selected changes no
                  value, so no event fires, yet the user clicks it to mean "take me back to this".
@@ -174,12 +174,19 @@
               name="wf-body-source"
               value="fields"
               data-testid="wf-body-source-fields"
-              :disabled="!hasBodyParams"
+              :disabled="!hasBodyParams && !useJsonBody"
               @click="setBodySourceFields()"
             />
-            <span>Fill in fields</span>
+            <span v-if="useJsonBody">Write the body (JSON)</span>
+            <span v-else>Fill in fields</span>
             <!-- The browser's own title is slow to appear, so it is drawn here. -->
-            <span class="ref-source-help" role="tooltip">
+            <span v-if="useJsonBody" class="ref-source-help" role="tooltip">
+              <b>{{ getComponentNameValue() || 'this task' }}</b> does not
+              describe its body fields, so write the body as JSON. A value can
+              be taken from an earlier task with a reference such as
+              <code>${task_name.$.id}</code> inside a string.
+            </span>
+            <span v-else class="ref-source-help" role="tooltip">
               Fill in <b>{{ getComponentNameValue() || 'this task' }}</b
               >'s own fields, in the order and shape its request body asks for.
               Type a value, or press the purple icon before a field to take one
@@ -317,8 +324,32 @@
             <!-- cm-cicada takes an earlier task's result as the body whether or not the
                  component describes its body fields, so the body section is shown for any
                  component that sends one. Without described fields there is nothing to fill. -->
+            <!-- A component that sends a body without describing its fields takes the body
+                 as JSON written here (cm-cicada sends a literal JSON request_body as is). -->
+            <div
+              v-if="useJsonBody"
+              class="json-body"
+              data-testid="wf-body-json"
+            >
+              <textarea
+                v-model="jsonBodyText"
+                class="json-body-input"
+                rows="10"
+                spellcheck="false"
+                placeholder='{"key": "value", "id": "${task_name.$.id}"}'
+                data-testid="wf-body-json-input"
+                @input="applyJsonBody"
+              />
+              <p
+                v-if="jsonBodyError"
+                class="json-body-error"
+                data-testid="wf-body-json-error"
+              >
+                {{ jsonBodyError }}
+              </p>
+            </div>
             <p
-              v-if="!hasBodyParams"
+              v-else-if="!hasBodyParams"
               class="no-body-note"
               data-testid="wf-no-body-fields"
             >
@@ -1036,12 +1067,100 @@ export default defineComponent({
 
     // A POST, PUT or PATCH call sends a body even when its component does not describe the
     // fields; cm-cicada fills it from an earlier task through request_body alone.
-    const sendsBody = computed(() =>
-      taskSchemaStore.sendsRequestBody(step.value.type || ''),
-    );
+    // The designer needs a step type that starts with a letter, so a component such as
+    // `_v2_example_post_echo_xcom` becomes `x_v2_...` in step.type. The component's own name
+    // is kept in originalData; look it up by that.
+    const realComponentName = (): string =>
+      (step.value.properties as any)?.originalData?.task_component ||
+      step.value.type ||
+      '';
+    // The step carries its component (taskComponentData: type, options.method, body_params).
+    // Read it from there first: the shared schema store is not filled on every path that
+    // opens the designer (a workflow started from a template is one).
+    const componentInfo = (): any =>
+      (step.value.properties as any)?.taskComponentData;
+    const sendsBody = computed(() => {
+      const info = componentInfo();
+      if (!info) return taskSchemaStore.sendsRequestBody(realComponentName());
+      if ((info.type ?? 'http') !== 'http') return false;
+      const method = info.options?.method ?? info.spec?.method ?? '';
+      return ['POST', 'PUT', 'PATCH'].includes(String(method).toUpperCase());
+    });
     const showBodySection = computed(
       () => !!hasBodyParams.value || sendsBody.value || !!wholeBodyRef.value,
     );
+
+    // Whether the component itself describes its body fields. A stored literal body also
+    // produces fields (generated from the data), so this reads the component's own schema:
+    // a component without one keeps taking its body as JSON, even after it is saved.
+    const declaresBodyFields = computed(() => {
+      const info = componentInfo();
+      const schema = info
+        ? (info.body_params ?? info.spec?.body_params_schema)
+        : taskSchemaStore.getBodyParamsSchema(realComponentName());
+      return Object.keys(schema?.properties || {}).length > 0;
+    });
+    const useJsonBody = computed(
+      () => sendsBody.value && !declaresBodyFields.value,
+    );
+
+    const jsonBodyText = ref('');
+    const jsonBodyError = ref('');
+    const syncJsonBodyText = () => {
+      const model = bodyParamsModel.value;
+      jsonBodyText.value =
+        model && Object.keys(model).length
+          ? JSON.stringify(model, null, 2)
+          : '';
+      jsonBodyError.value = '';
+    };
+    watch(
+      () => [step.value?.id, useJsonBody.value],
+      () => {
+        if (useJsonBody.value) syncJsonBodyText();
+      },
+      { immediate: true },
+    );
+    // The stored body arrives after the panel opens. Follow it, but not while the text being
+    // typed already says the same thing (or is mid-edit and not valid yet).
+    watch(
+      bodyParamsModel,
+      model => {
+        if (!useJsonBody.value || jsonBodyError.value) return;
+        try {
+          const typed = jsonBodyText.value.trim()
+            ? JSON.stringify(JSON.parse(jsonBodyText.value))
+            : '{}';
+          if (typed === JSON.stringify(model || {})) return;
+        } catch (e) {
+          return;
+        }
+        syncJsonBodyText();
+      },
+      { deep: true },
+    );
+    /** Keep the last valid body: an object or a list, as cm-cicada sends it. */
+    const applyJsonBody = () => {
+      const text = jsonBodyText.value.trim();
+      if (!text) {
+        jsonBodyError.value = '';
+        bodyParamsModel.value = {};
+        emit('saveContext', bodyParamsModel.value);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed === null || typeof parsed !== 'object') {
+          jsonBodyError.value = 'Write a JSON object or list.';
+          return;
+        }
+        jsonBodyError.value = '';
+        bodyParamsModel.value = parsed as Record<string, any>;
+        emit('saveContext', bodyParamsModel.value);
+      } catch (e) {
+        jsonBodyError.value = `Not valid JSON: ${(e as Error).message}`;
+      }
+    };
 
     // Body Parameters Property Names (sorting applied)
     const sortedBodyParamPropertyNames = computed(() => {
@@ -2330,6 +2449,11 @@ export default defineComponent({
       hasQueryParams,
       hasBodyParams,
       showBodySection,
+      useJsonBody,
+      realComponentName,
+      jsonBodyText,
+      jsonBodyError,
+      applyJsonBody,
       isPathParamRequired,
       isQueryParamRequired,
 
@@ -2973,5 +3097,18 @@ export default defineComponent({
   font-size: 11.5px;
   color: #6b7688;
   line-height: 1.5;
+}
+.json-body-input {
+  width: 100%;
+  font-family: monospace;
+  font-size: 0.8125rem;
+  border: 1px solid #c7cdd8;
+  border-radius: 4px;
+  padding: 0.5rem;
+}
+.json-body-error {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: #dc2626;
 }
 </style>

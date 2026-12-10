@@ -1655,6 +1655,7 @@ async function applyImportedWorkflow(workflow: ImportedWorkflow) {
       <template #buttons>
         <p-button
           style-type="tertiary"
+          data-testid="workflow-designer-cancel"
           @click="emit('update:close-modal', false)"
         >
           Cancel
