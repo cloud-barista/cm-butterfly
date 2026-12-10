@@ -324,7 +324,8 @@ onBeforeMount(function () {
 watch(
   () => resTaskComponentList.data,
   async newData => {
-    if (!isSchemaLoaded.value && newData) {
+    // Rebuilt from every list the editor fetches, so an edited component is not served stale.
+    if (newData) {
       try {
         console.log('Loading task schemas from resTaskComponentList data...');
         console.log('resTaskComponentList.data:', newData);
@@ -1654,6 +1655,7 @@ async function applyImportedWorkflow(workflow: ImportedWorkflow) {
       <template #buttons>
         <p-button
           style-type="tertiary"
+          data-testid="workflow-designer-cancel"
           @click="emit('update:close-modal', false)"
         >
           Cancel
