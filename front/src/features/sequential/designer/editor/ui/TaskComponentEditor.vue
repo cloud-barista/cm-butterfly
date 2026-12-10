@@ -728,7 +728,11 @@ export default defineComponent({
         ((props.definition as any)?.sequence ?? []) as any[],
         (designerStep: any, dependencies: string[]) => ({
           name: designerStep.name,
-          task_component: designerStep.type,
+          // The step type of a component whose name starts with `_` is rewritten to `x_...`
+          // for the designer; the real name, which the schema lookup needs, is in originalData.
+          task_component:
+            designerStep.properties?.originalData?.task_component ||
+            designerStep.type,
           dependencies,
         }),
       ),
