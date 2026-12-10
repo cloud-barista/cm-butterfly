@@ -10,6 +10,7 @@ import {
   ICspRegionListResponse,
   IDiscoverResponse,
   CspResourceType,
+  ICspSourceGroupEdit,
 } from '@/entities/sourceService/model/types';
 import { axiosInstance } from '@/shared/libs/api/instance';
 import type { ISourceGroup } from '@/entities/sourceService/model/types';
@@ -49,7 +50,9 @@ export function useRegisterSourceGroup<T, D>(
 
 export function useUpdateSourceGroup(
   sourceGroupId: string | null,
-  sourceGroupData: { name: string; description: string } | null,
+  sourceGroupData:
+    | ({ name: string; description: string } & ICspSourceGroupEdit)
+    | null,
 ) {
   const requestBodyWrapper = {
     pathParams: {
