@@ -88,7 +88,7 @@
       </div>
 
       <!-- Body Parameters - JSON Editor -->
-      <div v-if="hasBodyParams" class="params-section body-params-section">
+      <div v-if="showBodySection" class="params-section body-params-section">
         <div class="params-title-row">
           <h5 class="params-title">Body Parameters</h5>
           <button
@@ -161,7 +161,10 @@
                and clicking a value on the right gives that sub-path, so they were two doors to the
                same thing. Kept apart, there was no way to explain how they differ. -->
         <div class="ref-source-bar">
-          <label class="ref-source-option">
+          <label
+            class="ref-source-option"
+            :class="{ 'is-disabled': !hasBodyParams }"
+          >
             <!-- v-model alone is not enough. Clicking a radio that is already selected changes no
                  value, so no event fires, yet the user clicks it to mean "take me back to this".
                  If picking was under way, that click has to stop it. -->
@@ -171,6 +174,7 @@
               name="wf-body-source"
               value="fields"
               data-testid="wf-body-source-fields"
+              :disabled="!hasBodyParams"
               @click="setBodySourceFields()"
             />
             <span>Fill in fields</span>
@@ -310,7 +314,19 @@
         <div v-else class="json-editor-container">
           <!-- Recursive Form Renderer -->
           <div class="recursive-form-container">
-            <div v-if="bodyParamsSchema && bodyParamsSchema.properties">
+            <!-- cm-cicada takes an earlier task's result as the body whether or not the
+                 component describes its body fields, so the body section is shown for any
+                 component that sends one. Without described fields there is nothing to fill. -->
+            <p
+              v-if="!hasBodyParams"
+              class="no-body-note"
+              data-testid="wf-no-body-fields"
+            >
+              This component does not describe its body fields, so there is
+              nothing to fill in. Choose Take from an earlier task to send an
+              earlier task's result as the body.
+            </p>
+            <div v-else-if="bodyParamsSchema && bodyParamsSchema.properties">
               <recursive-form-field
                 v-for="propName in sortedBodyParamPropertyNames"
                 :key="String(propName)"
@@ -372,6 +388,7 @@ import TaskReferencePicker from './TaskReferencePicker.vue';
 import { useCommonTaskEditorModel } from '../model/commonTaskEditorModel';
 import type { Step } from '@/features/workflow/workflowEditor/model/types';
 import RecursiveFormField from './RecursiveFormField.vue';
+import taskSchemaStore from '../store/taskSchemaStore';
 import { useWorkflowStore } from '@/entities/workflow/model/stores';
 import { storeToRefs } from 'pinia';
 import { decodeBase64, encodeBase64 } from '@/shared/utils/base64';
@@ -1016,6 +1033,15 @@ export default defineComponent({
       });
       return result;
     });
+
+    // A POST, PUT or PATCH call sends a body even when its component does not describe the
+    // fields; cm-cicada fills it from an earlier task through request_body alone.
+    const sendsBody = computed(() =>
+      taskSchemaStore.sendsRequestBody(step.value.type || ''),
+    );
+    const showBodySection = computed(
+      () => !!hasBodyParams.value || sendsBody.value || !!wholeBodyRef.value,
+    );
 
     // Body Parameters Property Names (sorting applied)
     const sortedBodyParamPropertyNames = computed(() => {
@@ -2303,6 +2329,7 @@ export default defineComponent({
       hasPathParams,
       hasQueryParams,
       hasBodyParams,
+      showBodySection,
       isPathParamRequired,
       isQueryParamRequired,
 

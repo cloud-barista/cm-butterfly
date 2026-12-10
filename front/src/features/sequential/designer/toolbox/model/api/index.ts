@@ -15,6 +15,8 @@ export interface ITaskComponentInfoResponse {
     options: {
       request_body: string;
       path_params: object;
+      method?: string;
+      endpoint?: string;
     };
     body_params?: {
       properties: Record<string, any>;

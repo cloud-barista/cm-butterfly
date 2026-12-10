@@ -24,6 +24,9 @@ interface TaskSchema {
    * components, and APIs whose success response has no body.
    */
   response_params?: Record<string, any>;
+  /** cm-cicada component type (http, bash, ssh, ...) and, for http, its method. */
+  type?: string;
+  method?: string;
 }
 
 class TaskSchemaStore {
@@ -46,12 +49,11 @@ class TaskSchemaStore {
   }
 
   // load task schemas from an existing API response
+  //
+  // The editor fetches the task component list each time it opens, so the schemas are rebuilt
+  // from every response. Keeping the first load would leave the editor on stale schemas until
+  // the page is reloaded, after a component is edited or cm-cicada re-reads a Swagger.
   loadTaskSchemasFromResponse(response: any): void {
-    if (this.isLoaded.value) {
-      console.log('Task schemas already loaded');
-      return;
-    }
-
     this.isLoading.value = true;
     this.error.value = null;
 
@@ -59,6 +61,7 @@ class TaskSchemaStore {
       console.log('Loading task schemas from existing API response...');
 
       if (response?.responseData) {
+        const next = new Map<string, TaskSchema>();
         console.log(`Found ${response.responseData.length} task components`);
 
         response.responseData.forEach(
@@ -81,9 +84,11 @@ class TaskSchemaStore {
                 path_params: taskComponent.data?.path_params || {},
                 query_params: taskComponent.data?.query_params || {},
                 response_params: (taskComponent.data as any)?.response_params,
+                type: (taskComponent as any).type,
+                method: taskComponent.data?.options?.method,
               };
 
-              this.taskSchemas.value.set(taskComponent.name, taskSchema);
+              next.set(taskComponent.name, taskSchema);
               console.log(
                 `Loaded schema for task: ${taskComponent.name}`,
                 `body=${Object.keys(taskSchema.body_params.properties || {}).length}`,
@@ -93,6 +98,7 @@ class TaskSchemaStore {
           },
         );
 
+        this.taskSchemas.value = next;
         this.isLoaded.value = true;
         console.log(
           `Successfully loaded ${this.taskSchemas.value.size} task schemas`,
@@ -165,6 +171,21 @@ class TaskSchemaStore {
   // get the list of all task names
   getAllTaskNames(): string[] {
     return Array.from(this.taskSchemas.value.keys());
+  }
+
+  /**
+   * Whether this component sends a request body: an http call with POST, PUT or PATCH.
+   * cm-cicada passes an earlier task's result as the body through request_body alone
+   * (whole result, one value or a composed JSON), whether or not the component describes
+   * its body fields, so such a component can take its body from an earlier task.
+   */
+  sendsRequestBody(taskName: string): boolean {
+    const schema = this.getTaskSchema(taskName);
+    if (!schema) return false;
+    if ((schema.type ?? 'http') !== 'http') return false;
+    return ['POST', 'PUT', 'PATCH'].includes(
+      String(schema.method ?? '').toUpperCase(),
+    );
   }
 
   // get the body_params schema of a specific task
