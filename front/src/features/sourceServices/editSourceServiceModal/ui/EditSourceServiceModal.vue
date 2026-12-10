@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { i18n } from '@/app/i18n';
 import { PButtonModal } from '@cloudforet-test/mirinae';
-import { reactive, watchEffect } from 'vue';
+import { computed, reactive, watchEffect } from 'vue';
 import EditSourceService from '@/features/sourceServices/updateSourceService/ui/EditSourceService.vue';
+import CspSourceGroupEditFields from '@/features/sourceServices/cspSourceGroupForm/ui/CspSourceGroupEditFields.vue';
 import { useSourceServiceDetailModel } from '@/widgets/source/sourceServices/sourceServiceDetail/model/sourceServiceDetailModel';
-import { ISourceService } from '@/entities/sourceService/model/types';
+import {
+  ICspSourceGroupEdit,
+  ISourceService,
+} from '@/entities/sourceService/model/types';
 import { useUpdateSourceGroup } from '@/entities/sourceService/api';
 import { showErrorMessage } from '@/shared/utils';
 
@@ -24,7 +28,14 @@ const { sourceServiceStore } = useSourceServiceDetailModel();
 const state = reactive<any>({
   name: '',
   description: '',
+  // Region and credential changes of a CSP-type group; null while they cannot be sent.
+  cspEdit: {} as ICspSourceGroupEdit | null,
 });
+
+const service = computed<ISourceService | null>(() =>
+  sourceServiceStore.getServiceById(props.selectedServiceId),
+);
+const isCsp = computed(() => service.value?.type === 'csp');
 
 const emit = defineEmits(['update:is-service-modal-opened', 'update:trigger']);
 
@@ -35,6 +46,7 @@ const handleConfirm = () => {
       request: {
         name: state.name,
         description: state.description,
+        ...(isCsp.value ? (state.cspEdit ?? {}) : {}),
       },
     })
     .then(r => {
@@ -76,7 +88,11 @@ function handleSourceServiceInfo(value: {
     :visible="true"
     header-title="Edit Source Service"
     size="md"
-    :disabled="state.name === '' || state.name === undefined"
+    :disabled="
+      state.name === '' ||
+      state.name === undefined ||
+      (isCsp && state.cspEdit === null)
+    "
     @confirm="handleConfirm"
     @cancel="handleCancel"
     @close="handleCancel"
@@ -90,6 +106,13 @@ function handleSourceServiceInfo(value: {
         @update:is-connection-modal-opened="
           emit('update:is-service-modal-opened', false)
         "
+      />
+      <csp-source-group-edit-fields
+        v-if="isCsp && service"
+        :sg-id="service.id"
+        :provider="service.providerName ?? ''"
+        :region-name="service.regionName ?? ''"
+        @update:value="v => (state.cspEdit = v)"
       />
     </template>
     <template #close-button>

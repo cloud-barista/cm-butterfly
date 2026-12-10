@@ -30,6 +30,11 @@ import {
  * required to collect buckets, though not to register the group. Regions
  * are read live from the CSP with the typed-in credential (POST /csp/{name}/region), so
  * the list is the account's own and needs the required keys first.
+ *
+ * cm-honeybee takes region_name as "<region>" or "<region>/<zone>" and lists the zones of
+ * each region with the regions. A zone is optional here: region_keys does not tell which
+ * CSPs need one, and a zone in region_name also goes into the bucket endpoint, so the
+ * user decides whether to set it.
  */
 const emit = defineEmits<{
   (e: 'update:value', value: ICspSourceGroupRequest | null): void;
@@ -48,6 +53,9 @@ const state = reactive({
   values: {} as Record<string, string>,
   defaultRegion: '',
   regions: null as { name: string; label: string }[] | null,
+  zonesByRegion: {} as Record<string, string[]>,
+  zone: '',
+  regionKeys: [] as string[],
   regionError: '',
   providerError: '',
   specError: '',
@@ -72,6 +80,16 @@ const optionalForText = computed(() =>
     .join(', '),
 );
 const regionOptions = computed(() => state.regions ?? []);
+const zoneItems = computed(() =>
+  (state.zonesByRegion[state.region] ?? []).map(z => ({ name: z, label: z })),
+);
+// Shown when cm-honeybee says a region of this CSP takes a zone and the chosen region
+// has zones to pick from.
+const showZone = computed(
+  () =>
+    state.regionKeys.some(k => k.toLowerCase() === 'zone') &&
+    zoneItems.value.length > 0,
+);
 const optionalFor = computed(() => [
   ...new Set(optionalFields.value.flatMap(f => f.resource_types ?? [])),
 ]);
@@ -98,6 +116,9 @@ async function handleProviderChange(provider: string) {
   state.values = {};
   state.specError = '';
   state.regions = null;
+  state.zonesByRegion = {};
+  state.zone = '';
+  state.regionKeys = [];
   state.regionError = '';
   state.region = '';
   try {
@@ -114,6 +135,7 @@ async function handleProviderChange(provider: string) {
     );
     // honeybee's default region, picked once the account's regions are read.
     state.defaultRegion = info?.default_region ?? '';
+    state.regionKeys = info?.region_keys ?? [];
   } catch (e) {
     state.specError =
       (e as any)?.errorMsg?.value ??
@@ -133,7 +155,16 @@ watch(
   () => requiredFields.value.map(f => state.values[f.key]).join('\u0000'),
   () => {
     state.regions = null;
+    state.zonesByRegion = {};
     state.regionError = '';
+  },
+);
+
+// A zone belongs to one region, so a new region starts without one.
+watch(
+  () => state.region,
+  () => {
+    state.zone = '';
   },
 );
 
@@ -146,7 +177,11 @@ async function handleLoadRegions() {
       request: { credential: credentialOf(requiredFields.value) },
     });
     if (provider !== state.provider) return;
-    state.regions = (data.responseData?.regions ?? []).map(r => ({
+    const regions = data.responseData?.regions ?? [];
+    state.zonesByRegion = Object.fromEntries(
+      regions.map(r => [r.name, r.zones ?? []]),
+    );
+    state.regions = regions.map(r => ({
       name: r.name,
       label:
         r.display_name && r.display_name !== r.name
@@ -179,7 +214,9 @@ const request = computed<ICspSourceGroupRequest | null>(() => {
     description: state.description,
     type: SourceGroupType.Csp,
     provider_name: state.provider,
-    region_name: state.region.trim(),
+    region_name: state.zone
+      ? `${state.region.trim()}/${state.zone}`
+      : state.region.trim(),
     credential: credentialOf(state.fields),
   };
 });
@@ -321,6 +358,32 @@ watch(request, value => emit('update:value', value), { immediate: true });
           </p-button>
         </div>
       </p-field-group>
+
+      <p-field-group v-if="showZone" label="Zone">
+        <!-- Same picker as the region (it also keeps the menu open at the bottom of the
+             modal); the chosen zone is on data-value. -->
+        <region-select
+          v-model="state.zone"
+          :provider="state.provider"
+          :options="zoneItems"
+          testid="csp-source-zone"
+        />
+        <div class="zone-row">
+          <p class="field-note" data-testid="csp-source-zone-note">
+            Optional. Set a zone only if this provider needs one to look up
+            resources. It is saved with the region as region/zone.
+          </p>
+          <p-button
+            v-if="state.zone"
+            style-type="tertiary"
+            size="sm"
+            data-testid="csp-source-zone-clear"
+            @click="state.zone = ''"
+          >
+            Clear Zone
+          </p-button>
+        </div>
+      </p-field-group>
     </p-pane-layout>
   </p-pane-layout>
 </template>
@@ -347,6 +410,13 @@ watch(request, value => emit('update:value', value), { immediate: true });
 }
 .region-row > :first-child {
   flex: 1;
+}
+.zone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
 }
 .field-note.error {
   color: #dc2626;

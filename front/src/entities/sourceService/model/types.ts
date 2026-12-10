@@ -184,6 +184,12 @@ export interface ISourceConnectionOutcome {
   agentMessage: string;
 }
 
+/** The region and credential changes of a CSP-type group sent with its update. */
+export interface ICspSourceGroupEdit {
+  region_name?: string;
+  credential?: { key: string; value: string }[];
+}
+
 export interface ISourceService {
   id: string;
   name: string;
