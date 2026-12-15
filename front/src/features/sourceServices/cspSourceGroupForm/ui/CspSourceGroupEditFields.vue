@@ -76,12 +76,14 @@ const zoneItems = computed(() => {
     ? [{ name: stored.zone, label: stored.zone }]
     : [];
 });
-const showZone = computed(
+// Required when cm-honeybee says this CSP takes a zone and there is one to pick. A zone
+// stored for a CSP that does not take one is still shown, so it can be cleared.
+const zoneRequired = computed(
   () =>
-    !!stored.zone ||
-    (state.regionKeys.some(k => k.toLowerCase() === 'zone') &&
-      zoneItems.value.length > 0),
+    state.regionKeys.some(k => k.toLowerCase() === 'zone') &&
+    zoneItems.value.length > 0,
 );
+const showZone = computed(() => !!stored.zone || zoneRequired.value);
 
 const requiredFields = computed(() => state.fields.filter(f => !f.optional));
 const optionalFields = computed(() => state.fields.filter(f => f.optional));
@@ -152,6 +154,7 @@ const newRegionName = computed(() =>
 
 const value = computed<ICspSourceGroupEdit | null>(() => {
   if (!state.region) return null;
+  if (zoneRequired.value && !state.zone) return null;
   const out: ICspSourceGroupEdit = {};
   if (newRegionName.value !== props.regionName.trim())
     out.region_name = newRegionName.value;
@@ -202,7 +205,7 @@ function isMultiline(key: string) {
       </div>
     </p-field-group>
 
-    <p-field-group v-if="showZone" label="Zone">
+    <p-field-group v-if="showZone" label="Zone" :required="zoneRequired">
       <region-select
         v-model="state.zone"
         :provider="provider"
@@ -210,12 +213,16 @@ function isMultiline(key: string) {
         testid="csp-source-edit-zone"
       />
       <div class="zone-row">
-        <p class="field-note">
-          Optional. Set a zone only if this provider needs one to look up
-          resources. It is saved with the region as region/zone.
+        <p class="field-note" data-testid="csp-source-edit-zone-note">
+          {{
+            zoneRequired
+              ? 'This provider needs a zone to look up resources.'
+              : 'This provider does not use a zone; clear it to save the region alone.'
+          }}
+          It is saved with the region as region/zone.
         </p>
         <p-button
-          v-if="state.zone"
+          v-if="state.zone && !zoneRequired"
           style-type="tertiary"
           size="sm"
           data-testid="csp-source-edit-zone-clear"

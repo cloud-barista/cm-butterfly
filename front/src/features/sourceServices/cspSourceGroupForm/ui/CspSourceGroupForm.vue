@@ -32,9 +32,9 @@ import {
  * the list is the account's own and needs the required keys first.
  *
  * cm-honeybee takes region_name as "<region>" or "<region>/<zone>" and lists the zones of
- * each region with the regions. A zone is optional here: region_keys does not tell which
- * CSPs need one, and a zone in region_name also goes into the bucket endpoint, so the
- * user decides whether to set it.
+ * each region with the regions. Its region_keys carries "Zone" only for the CSPs that
+ * cannot collect without one (ibm, tencent, gcp, kt), so the zone is required there. It
+ * does not check this when the group is registered, so the form has to.
  */
 const emit = defineEmits<{
   (e: 'update:value', value: ICspSourceGroupRequest | null): void;
@@ -90,6 +90,9 @@ const showZone = computed(
     state.regionKeys.some(k => k.toLowerCase() === 'zone') &&
     zoneItems.value.length > 0,
 );
+// The zone is shown only when it is required, but keep the two apart so a later change to
+// when it is shown does not silently make it optional.
+const zoneRequired = computed(() => showZone.value);
 const optionalFor = computed(() => [
   ...new Set(optionalFields.value.flatMap(f => f.resource_types ?? [])),
 ]);
@@ -209,6 +212,7 @@ const request = computed<ICspSourceGroupRequest | null>(() => {
   if (!state.name.trim() || !state.provider || !state.region.trim())
     return null;
   if (!requiredFilled.value || optionalPartial.value) return null;
+  if (zoneRequired.value && !state.zone) return null;
   return {
     name: state.name.trim(),
     description: state.description,
@@ -359,7 +363,7 @@ watch(request, value => emit('update:value', value), { immediate: true });
         </div>
       </p-field-group>
 
-      <p-field-group v-if="showZone" label="Zone">
+      <p-field-group v-if="showZone" label="Zone" :required="zoneRequired">
         <!-- Same picker as the region (it also keeps the menu open at the bottom of the
              modal); the chosen zone is on data-value. -->
         <region-select
@@ -370,8 +374,8 @@ watch(request, value => emit('update:value', value), { immediate: true });
         />
         <div class="zone-row">
           <p class="field-note" data-testid="csp-source-zone-note">
-            Optional. Set a zone only if this provider needs one to look up
-            resources. It is saved with the region as region/zone.
+            This provider needs a zone to look up resources. It is saved with
+            the region as region/zone.
           </p>
           <p-button
             v-if="state.zone"
