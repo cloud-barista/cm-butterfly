@@ -79,7 +79,7 @@ services:
       latest: https://raw.githubusercontent.com/cloud-barista/cb-tumblebug/main/src/interface/rest/docs/swagger.json
       release: https://raw.githubusercontent.com/cloud-barista/cb-tumblebug/{release}/src/interface/rest/docs/swagger.json
   cm-ant:
-    version: 0.6.1(0.6.0)
+    version: 0.6.2(0.6.0)
     baseurl: http://cm-ant:8880/ant
     auth:
       type: none
@@ -100,14 +100,14 @@ services:
   cm-butterfly-api:
     # No public swagger source is registered for this service, so the version is
     # kept in step with the image tag in conf/docker/docker-compose.yaml by hand.
-    version: edge
+    version: 0.6.6
     #baseurl: http://localhost:4000
     baseurl: http://cm-butterfly-api:4000
     auth:
       type: none
       
   cm-cicada:
-    version: 0.7.1(latest)
+    version: 0.7.3(latest)
     baseurl: http://cm-cicada:8083/cicada
     auth:
       type: none
@@ -116,7 +116,7 @@ services:
       release: https://raw.githubusercontent.com/cloud-barista/cm-cicada/{release}/pkg/api/rest/docs/swagger.json
 
   cm-honeybee:
-    version: 0.7.0(latest)
+    version: 0.7.2(latest)
     baseurl: http://cm-honeybee:8081/honeybee
     auth:
       type: none
@@ -149,7 +149,7 @@ services:
   #    release: https://raw.githubusercontent.com/cloud-barista/cm-honeybee/{release}/agent/pkg/api/rest/docs/swagger.json
 
   cm-grasshopper:
-    version: 0.7.0(latest)
+    version: 0.7.2(latest)
     baseurl: http://cm-grasshopper:8084/grasshopper
     auth:
       type: none
@@ -3760,11 +3760,11 @@ serviceActions:
     Get-Bucket-Info-Refined:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}/bucket/refined
-      description: "Get the bucket of a CSP object-storage connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell."
+      description: "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem."
     Get-Bucket-Info-Source-Group-Refined:
       method: get
       resourcePath: /source_group/{sgId}/bucket/refined
-      description: "Get every collected bucket of the source group's CSP object-storage connections in the source model cm-beetle recommends target buckets from. The response is the same as data/refined of the group. Connections without a successfully collected bucket are left out, as are buckets found in a region other than the group's. sourceCloud.region is the group's region."
+      description: "Get every collected bucket of a csp or minio source group in the source model cm-beetle recommends target buckets from: the CSP object-storage connections of a csp group, every connection of a minio group. The response is the same as data/refined of the group. Connections without a successfully collected bucket are left out, as are, on a csp group, buckets found in a region other than the group's. On a csp group sourceCloud.region is the group's region. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem."
     Get-Connection-Info:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}
@@ -3776,7 +3776,7 @@ serviceActions:
     Get-Csp:
       method: get
       resourcePath: /csp/{name}
-      description: "Return the credential keys, regions, and other metadata for the given CSP. Name is matched case-insensitively. credential_keys must all be given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none, and object_storage connections of those CSPs need them."
+      description: "Return the credential keys, regions, and other metadata for the given CSP. Name is matched case-insensitively. credential_keys must all be given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none, and object_storage connections of those CSPs need them. region_keys is [\"Region\",\"Zone\"] on ibm, tencent, gcp and kt, whose region_name needs a zone (\"<region>/<zone>\"), and [\"Region\"] on the others."
     Get-Data-Info:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}/data
@@ -3784,7 +3784,7 @@ serviceActions:
     Get-Data-Info-Refined:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}/data/refined
-      description: "Get the bucket of a CSP object-storage connection in the source model cm-beetle recommends a target bucket from. The values are those collected by import/infra. sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell."
+      description: "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The values are those collected by import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem."
     Get-Data-Info-Source-Group:
       method: get
       resourcePath: /source_group/{sgId}/data
@@ -3792,7 +3792,7 @@ serviceActions:
     Get-Data-Info-Source-Group-Refined:
       method: get
       resourcePath: /source_group/{sgId}/data/refined
-      description: "Get every collected bucket of the source group's CSP object-storage connections in the source model cm-beetle recommends target buckets from. Connections without a successfully collected bucket are left out, as are buckets found in a region other than the group's. sourceCloud.region is the group's region."
+      description: "Get every collected bucket of the source group's CSP object-storage connections, or of a minio group's connections, in the source model cm-beetle recommends target buckets from. Connections without a successfully collected bucket are left out, as are, on a csp group, buckets found in a region other than the group's. On a csp group sourceCloud.region is the group's region. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem."
     Get-Db-Info:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}/db
@@ -3836,7 +3836,7 @@ serviceActions:
     Get-Infra-Info:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}/infra
-      description: "Get the infra information of the connection information."
+      description: "Get the infra information of the connection information. A csp object_storage connection has none and is answered as an uncollected connection; its bucket is under data and bucket/refined."
     Get-Infra-Info-Refined:
       method: get
       resourcePath: /source_group/{sgId}/connection_info/{connId}/infra/refined
@@ -3844,7 +3844,7 @@ serviceActions:
     Get-Infra-Info-Source-Group:
       method: get
       resourcePath: /source_group/{sgId}/infra
-      description: "Get the infra information for all connections in the source group."
+      description: "Get the infra information for all connections in the source group. csp object_storage connections are left out; their buckets are under data and bucket/refined."
     Get-Infra-Info-Source-Group-Refined:
       method: get
       resourcePath: /source_group/{sgId}/infra/refined
@@ -3944,7 +3944,7 @@ serviceActions:
     Import-Bucket-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/bucket
-      description: "Collect from the CSP the object_storage connections of a csp source group. The other connections are left alone. A failing connection is listed with status failed and does not stop the others; the request fails only when every connection fails. A source group that is not csp is refused."
+      description: "Collect the buckets of a csp or minio source group: on a csp group the object_storage connections, read from the CSP, the other connections left alone; on a minio group every connection, its os_scan_bucket read at the connection's endpoint with its own keys. Both are stored the same way and give the same bucket/refined model. A minio connection with os_access_type ssh-tunnel is listed with status failed (use import/objectstorage for it). A failing connection is listed with status failed and does not stop the others; the request fails only when every connection fails. A source group that is neither csp nor minio is refused."
     Import-Data:
       method: post
       resourcePath: /source_group/{sgId}/connection_info/{connId}/import/data
@@ -3952,7 +3952,7 @@ serviceActions:
     Import-Data-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/data
-      description: "Import data information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
+      description: "Import data information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
     Import-Db:
       method: post
       resourcePath: /source_group/{sgId}/connection_info/{connId}/import/db
@@ -3976,7 +3976,7 @@ serviceActions:
     Import-Helm-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/helm
-      description: "Import helm information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
+      description: "Import helm information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
     Import-Infra:
       method: post
       resourcePath: /source_group/{sgId}/connection_info/{connId}/import/infra
@@ -3984,7 +3984,7 @@ serviceActions:
     Import-Infra-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/infra
-      description: "Import infra information for all connections in the source group. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
+      description: "Import infra information for all connections in the source group. On a csp group the object_storage connections are left out; import/bucket collects them. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
     Import-K8s-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/k8s
@@ -3996,7 +3996,7 @@ serviceActions:
     Import-Kubernetes-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/kubernetes
-      description: "Import kubernetes information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
+      description: "Import kubernetes information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
     Import-Nlb-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/nlb
@@ -4020,7 +4020,7 @@ serviceActions:
     Import-Software-Source-Group:
       method: post
       resourcePath: /source_group/{sgId}/import/software
-      description: "Import software information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
+      description: "Import software information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails."
     List-Connection-Info:
       method: get
       resourcePath: /source_group/{sgId}/connection_info
