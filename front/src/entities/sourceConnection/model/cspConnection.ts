@@ -1,6 +1,6 @@
 import { sha256Hex } from '@/shared/utils/sha256';
 
-const READABLE_MAX = 40;
+const READABLE_MAX = 30;
 const HASH_LENGTH = 10;
 
 function asciiSafe(text: string): string {
@@ -11,9 +11,10 @@ function asciiSafe(text: string): string {
 }
 
 /**
- * The readable middle part of a connection name: the resource's display name, kept
- * ASCII-safe and short. A name with no ASCII letters or digits (e.g. written in Korean)
- * gives nothing, and then the last segment of the resource id is used.
+ * The readable middle part of a connection name: the resource's name from discovery, kept
+ * ASCII-safe and short. When the name is empty (or has no ASCII letters or digits, e.g.
+ * written in Korean), the last `/` segment of the resource id is used instead: for an
+ * Azure id that is the VM name, while the start of the id is the same for every VM.
  */
 function readablePart(resourceName: string, resourceId: string): string {
   const fromName = asciiSafe(resourceName);
