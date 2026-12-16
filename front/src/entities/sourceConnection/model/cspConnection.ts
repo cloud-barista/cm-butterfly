@@ -1,16 +1,50 @@
+import { sha256Hex } from '@/shared/utils/sha256';
+
+const READABLE_MAX = 40;
+const HASH_LENGTH = 10;
+
+function asciiSafe(text: string): string {
+  return text
+    .replace(/[^A-Za-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 /**
- * Name of a connection made from a cloud resource. Names stay ASCII-safe (the CSP's
- * display name goes in the description), and cm-honeybee requires a connection name to
- * be unique across every source group, so the group id keeps the same resource added to
- * two groups apart.
+ * The readable middle part of a connection name: the resource's display name, kept
+ * ASCII-safe and short. A name with no ASCII letters or digits (e.g. written in Korean)
+ * gives nothing, and then the last segment of the resource id is used.
+ */
+function readablePart(resourceName: string, resourceId: string): string {
+  const fromName = asciiSafe(resourceName);
+  const part = fromName || asciiSafe(resourceId.split('/').pop() ?? '');
+  return part.slice(0, READABLE_MAX).replace(/-$/, '');
+}
+
+/**
+ * Default name of a connection made from a cloud resource:
+ * `<type>-<readable name>-<first 10 hex of sha256(groupId/resourceId)>`.
+ *
+ * cm-honeybee requires a connection name to be unique (case-insensitive) across every
+ * source group. The readable part alone is not enough: cut to a fixed length, long ids
+ * that share a prefix (Azure ids all start with `/subscriptions/<id>/resourceGroups/...`)
+ * end up identical. The hash of the group id and the full resource id keeps every
+ * resource apart, including the same resource added to two groups.
  */
 export function cspConnectionName(
   resourceType: string,
+  resourceName: string,
   resourceId: string,
   sourceGroupId: string,
 ): string {
-  const resource = `${resourceType}-${resourceId}`
-    .replace(/[^A-Za-z0-9-]/g, '-')
-    .slice(0, 50);
-  return `${resource}-${sourceGroupId.slice(0, 8)}`;
+  const hash = sha256Hex(`${sourceGroupId}/${resourceId}`).slice(
+    0,
+    HASH_LENGTH,
+  );
+  const parts = [
+    asciiSafe(resourceType),
+    readablePart(resourceName, resourceId),
+    hash,
+  ].filter(Boolean);
+  return parts.join('-');
 }
