@@ -18,10 +18,7 @@ import {
   useCreateConnectionInfo,
   useGetSourceConnectionList,
 } from '@/entities/sourceConnection/api';
-import {
-  CONNECTION_NAME_PATTERN,
-  cspConnectionName,
-} from '@/entities/sourceConnection/model/cspConnection';
+import { cspConnectionName } from '@/entities/sourceConnection/model/cspConnection';
 import type {
   CspResourceType,
   IDiscoveredResource,
@@ -214,18 +211,15 @@ const selectedItems = computed(() =>
   state.items.filter(it => state.selectedIds.includes(it.resource_id)),
 );
 
-// cm-honeybee rejects an empty name and a name already used by any connection
-// (case-insensitive). Names used elsewhere are only known when it answers; empty names,
-// names with other characters than [a-z0-9-] and names repeated within this dialog are
-// caught here.
+// A name is free text (trimmed). cm-honeybee rejects an empty name and a name already used
+// by any connection (case-insensitive). Names used elsewhere are only known when it
+// answers, and its error is shown as is; empty names and names repeated within this
+// dialog are caught here.
 const nameProblem = computed(() => {
   const names = selectedItems.value.map(it =>
     (state.names[it.resource_id] ?? '').trim(),
   );
   if (names.some(n => !n)) return 'Every connection needs a name.';
-  const invalid = names.filter(n => !CONNECTION_NAME_PATTERN.test(n));
-  if (invalid.length)
-    return `Use only lowercase letters, digits and hyphens: ${invalid.join(', ')}`;
   const seen = new Set<string>();
   const repeated = new Set<string>();
   for (const n of names) {
@@ -452,9 +446,8 @@ function handleClose() {
         >
           <p class="names-title">Connection names</p>
           <p class="note">
-            Each picked resource gets a name, which you can change. Use
-            lowercase letters, digits and hyphens; a name must be unique across
-            all source services.
+            Each picked resource gets a name, which you can change. A name must
+            be unique across all source services.
           </p>
           <div
             v-for="item in selectedItems"

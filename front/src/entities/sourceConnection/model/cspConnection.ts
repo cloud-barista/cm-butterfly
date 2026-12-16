@@ -4,12 +4,10 @@ const READABLE_MAX = 30;
 const HASH_LENGTH = 10;
 
 /**
- * Characters a connection name may have: lowercase letters, digits and hyphens.
- * cm-honeybee addresses a connection by its id, not its name, but the name is used in list
- * searches, shown in other tools and may end up in file names, so it is kept to a safe set.
+ * Only the default name is tidied up this way. A name the user types is free text: like an
+ * on-premise connection name it may hold any characters, and cm-honeybee addresses a
+ * connection by its id, never by its name.
  */
-export const CONNECTION_NAME_PATTERN = /^[a-z0-9-]+$/;
-
 function asciiSafe(text: string): string {
   return text
     .toLowerCase()
