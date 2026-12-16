@@ -24,6 +24,7 @@ import type {
   IDiscoveredResource,
 } from '@/entities/sourceService/model/types';
 import { showErrorMessage, showSuccessMessage } from '@/shared/utils';
+import EllipsisText from '@/shared/ui/EllipsisText/EllipsisText.vue';
 
 /**
  * Adds connections to a CSP-type source group by picking resources that actually exist
@@ -125,6 +126,9 @@ const state = reactive({
   sshPort: '22',
   sshPrivateKey: '',
   manualId: '',
+  // Connection name per picked resource id. Filled with a default when the resource is
+  // picked; the user may change it before adding.
+  names: {} as Record<string, string>,
 });
 
 const isVm = computed(() => state.resourceType === 'vm');
@@ -132,6 +136,7 @@ const isVm = computed(() => state.resourceType === 'vm');
 async function handleDiscover() {
   state.items = [];
   state.selectedIds = [];
+  state.names = {};
   state.notice = '';
   state.discovered = false;
   try {
@@ -181,8 +186,18 @@ function handleManualAdd() {
       extra: {},
     } as IDiscoveredResource);
   }
-  if (!state.selectedIds.includes(id)) state.selectedIds.push(id);
+  if (!state.selectedIds.includes(id)) select(id);
   state.manualId = '';
+}
+
+function select(id: string) {
+  const item = state.items.find(i => i.resource_id === id);
+  if (!item) return;
+  state.selectedIds.push(id);
+  // Keep a name the user already edited when the resource is unpicked and picked again.
+  // A new object, so Vue 2 tracks the added key.
+  if (!(id in state.names))
+    state.names = { ...state.names, [id]: connectionName(item) };
 }
 
 function toggle(id: string) {
@@ -190,8 +205,33 @@ function toggle(id: string) {
   if (item && isRegistered(item)) return;
   const i = state.selectedIds.indexOf(id);
   if (i >= 0) state.selectedIds.splice(i, 1);
-  else state.selectedIds.push(id);
+  else select(id);
 }
+
+const selectedItems = computed(() =>
+  state.items.filter(it => state.selectedIds.includes(it.resource_id)),
+);
+
+// A name is free text (trimmed). cm-honeybee rejects an empty name and a name already used
+// by any connection (case-insensitive). Names used elsewhere are only known when it
+// answers, and its error is shown as is; empty names and names repeated within this
+// dialog are caught here.
+const nameProblem = computed(() => {
+  const names = selectedItems.value.map(it =>
+    (state.names[it.resource_id] ?? '').trim(),
+  );
+  if (names.some(n => !n)) return 'Every connection needs a name.';
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const n of names) {
+    const key = n.toLowerCase();
+    if (seen.has(key)) repeated.add(n);
+    seen.add(key);
+  }
+  if (repeated.size)
+    return `Connection names must be unique: ${[...repeated].join(', ')}`;
+  return '';
+});
 
 function summary(item: IDiscoveredResource) {
   const extra = item.extra ?? {};
@@ -205,12 +245,14 @@ const canSave = computed(
   () =>
     state.selectedIds.length > 0 &&
     !state.saving &&
+    !nameProblem.value &&
     (!state.withSsh || (!!state.sshUser && !!state.sshPrivateKey)),
 );
 
 function connectionName(item: IDiscoveredResource) {
   return cspConnectionName(
     item.resource_type,
+    item.name,
     item.resource_id,
     props.sourceServiceId,
   );
@@ -219,11 +261,9 @@ function connectionName(item: IDiscoveredResource) {
 async function handleConfirm() {
   state.saving = true;
   const failed: string[] = [];
-  for (const item of state.items.filter(it =>
-    state.selectedIds.includes(it.resource_id),
-  )) {
+  for (const item of selectedItems.value) {
     const request: Record<string, any> = {
-      name: connectionName(item),
+      name: (state.names[item.resource_id] ?? '').trim(),
       description: item.name,
       resource_type: item.resource_type,
       resource_id: item.resource_id,
@@ -400,6 +440,43 @@ function handleClose() {
           >.
         </p>
 
+        <div
+          v-if="selectedItems.length"
+          class="names-section"
+          data-testid="csp-connection-names"
+        >
+          <p class="names-title">Connection names</p>
+          <p class="note">
+            Each picked resource gets a name, which you can change. A name must
+            be unique across all source services.
+          </p>
+          <div
+            v-for="item in selectedItems"
+            :key="item.resource_id"
+            class="name-row"
+            :data-testid="`csp-connection-name-row-${item.resource_id}`"
+          >
+            <ellipsis-text
+              class="name-label"
+              :text="item.name || item.resource_id"
+              max-width="12rem"
+              :testid="`csp-connection-name-label-${item.resource_id}`"
+            />
+            <p-text-input
+              v-model="state.names[item.resource_id]"
+              class="name-input"
+              :data-testid="`csp-connection-name-${item.resource_id}`"
+            />
+          </div>
+          <p
+            v-if="nameProblem"
+            class="note error"
+            data-testid="csp-connection-name-error"
+          >
+            {{ nameProblem }}
+          </p>
+        </div>
+
         <div v-if="isVm" class="ssh-section">
           <label class="ssh-toggle" data-testid="csp-connection-with-ssh">
             <input v-model="state.withSsh" type="checkbox" />
@@ -525,6 +602,29 @@ function handleClose() {
 .resource-extra {
   font-size: 0.75rem;
   color: #6b7280;
+}
+.names-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 0.75rem;
+}
+.names-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.name-label {
+  flex: 0 0 12rem;
+  font-size: 0.875rem;
+}
+.name-input {
+  flex: 1 1 auto;
 }
 .ssh-section {
   display: flex;
