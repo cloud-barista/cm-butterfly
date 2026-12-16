@@ -24,6 +24,7 @@ import type {
   IDiscoveredResource,
 } from '@/entities/sourceService/model/types';
 import { showErrorMessage, showSuccessMessage } from '@/shared/utils';
+import EllipsisText from '@/shared/ui/EllipsisText/EllipsisText.vue';
 
 /**
  * Adds connections to a CSP-type source group by picking resources that actually exist
@@ -455,9 +456,12 @@ function handleClose() {
             class="name-row"
             :data-testid="`csp-connection-name-row-${item.resource_id}`"
           >
-            <span class="name-label" :title="item.resource_id">{{
-              item.name
-            }}</span>
+            <ellipsis-text
+              class="name-label"
+              :text="item.name || item.resource_id"
+              max-width="12rem"
+              :testid="`csp-connection-name-label-${item.resource_id}`"
+            />
             <p-text-input
               v-model="state.names[item.resource_id]"
               class="name-input"
@@ -617,10 +621,7 @@ function handleClose() {
 }
 .name-label {
   flex: 0 0 12rem;
-  overflow: hidden;
   font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .name-input {
   flex: 1 1 auto;

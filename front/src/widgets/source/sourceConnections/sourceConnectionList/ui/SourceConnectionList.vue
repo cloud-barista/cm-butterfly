@@ -36,6 +36,7 @@ import DynamicTableIconButton from '@/shared/ui/Button/dynamicIconButton/Dynamic
 import { useDynamicTableHeight } from '@/shared/hooks/table/useDynamicTableHeight';
 import { useToolboxTableHeight } from '@/shared/hooks/table/useToolboxTableHeight';
 import DisabledReason from '@/shared/ui/DisabledReason/DisabledReason.vue';
+import EllipsisText from '@/shared/ui/EllipsisText/EllipsisText.vue';
 import {
   groupTypeOf,
   SOURCE_GROUP_TYPE_LABEL,
@@ -440,6 +441,22 @@ function handleSourceConnectionList() {
                 data-testid="source-connection-type-filter"
                 :data-value="typeFilter"
                 @select="v => (typeFilter = v)"
+              />
+            </template>
+            <!-- A long name or description ends in "…" and shows whole on hover. The cell
+                 always renders an element, so mirinae's default cell is never used (DESIGN-MIRINAE 1.7). -->
+            <template #col-name-format="{ item }">
+              <ellipsis-text
+                :text="item.name"
+                max-width="18rem"
+                :testid="`source-connection-name-${item.id}`"
+              />
+            </template>
+            <template #col-description-format="{ item }">
+              <ellipsis-text
+                :text="item.description"
+                max-width="18rem"
+                :testid="`source-connection-description-${item.id}`"
               />
             </template>
           </p-toolbox-table>
