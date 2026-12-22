@@ -17,6 +17,10 @@ interface IProps {
 export function useMciListModel(props: IProps) {
   const mciTableModel =
     useToolboxTableModel<Partial<Record<McisTableType, any>>>();
+  // The list is re-read in the background while deletes or lifecycle actions run, so the selection
+  // has to follow the rows. uid rather than id: a workload deleted and created again under the same
+  // name is a different row.
+  mciTableModel.tableOptions.rowKey = 'uid';
 
   const mciStore = useMCIStore();
   const { mcis } = storeToRefs(mciStore);
