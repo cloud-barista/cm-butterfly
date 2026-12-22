@@ -31,7 +31,7 @@ An empty screen has two causes that look the same, and the version separates the
 
 The second is the one that used to cost an afternoon. A screen would come up blank, the service was plainly running, and nothing on screen connected the two. The version and the specification address are here so both are visible next to the status rather than found by reading configuration files.
 
-> The version is what `api.yaml` records, not what the container reports. `0.6.0(latest)` means the operations were generated from the `v0.6.0` tag and the specification called itself `latest`.
+> The version is what `api.yaml` records, not what the container reports. `0.7.0(latest)` means the operations were generated from the `v0.7.0` tag and the specification called itself `latest`.
 
 ## 3. You are told wherever you are
 

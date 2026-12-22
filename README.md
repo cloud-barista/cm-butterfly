@@ -49,7 +49,7 @@ git clone https://github.com/cloud-barista/cm-butterfly.git
 or if you need specific version with minimize the size
 
 ```bash
-git clone --depth 1 --branch v0.6.0 https://github.com/cloud-barista/cm-butterfly.git
+git clone --depth 1 --branch v0.7.0 https://github.com/cloud-barista/cm-butterfly.git
 ```
 
 ### 2. Create the api environment file ⭐
@@ -113,7 +113,7 @@ Modify the value of services.{subsystem-name}.baseurl. The host currently in use
    
 ```yaml
   cb-spider: #service name
-    version: 0.12.42(latest)
+    version: 0.14.1(latest)
     baseurl: http://cb-spider:1024/spider  ## change this end with /spider
     auth:
       type: basic
@@ -121,7 +121,7 @@ Modify the value of services.{subsystem-name}.baseurl. The host currently in use
       password: ${SPIDER_PASSWORD}
 
   cb-tumblebug:
-    version: 0.12.30(latest)
+    version: 0.14.1(latest)
     baseurl: http://cb-tumblebug:1323/tumblebug ## change this end with /tumblebug
     auth:
       type: basic
@@ -129,7 +129,7 @@ Modify the value of services.{subsystem-name}.baseurl. The host currently in use
       password: ${TB_API_PASSWORD}
 
   cm-beetle:
-    version: 0.6.0(latest)
+    version: 0.7.0(latest)
     baseurl: http://cm-beetle:8056/beetle  ## change this end with /beetle
     auth:
       type: basic
