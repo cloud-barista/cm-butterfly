@@ -693,7 +693,9 @@ watch(
             :class="{ excluded: target.kind === 'inflight' }"
             :data-testid="`mci-delete-target-${target.kind}`"
           >
-            <span class="target-name">{{ target.name }}</span>
+            <span class="target-name" data-testid="mci-delete-target-name">{{
+              target.name
+            }}</span>
             <span v-if="target.kind === 'inflight'" class="target-note"
               >already deleting — not included</span
             >

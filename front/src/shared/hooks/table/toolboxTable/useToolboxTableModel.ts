@@ -42,6 +42,17 @@ export const useToolboxTableModel = <T>() => {
     multiSelect: true,
     searchType: 'query',
     pageSize: 15,
+    /**
+     * Field that identifies a row. When set, the selection follows the rows rather than their
+     * positions: every time the visible rows are worked out again, the ones chosen before are
+     * found by this field and their new positions become the selection.
+     *
+     * The table keeps the selection as row positions. A list that is re-read in the background
+     * (a delete in progress, a lifecycle action settling) can lose or reorder rows between the
+     * user's click and the next action, and the same position then points at another row - the
+     * delete dialog opened for the row below the one the user had picked.
+     */
+    rowKey: '' as string,
   });
 
   const querySearchState = reactive<any>({
@@ -134,7 +145,30 @@ export const useToolboxTableModel = <T>() => {
     tableState.displayItems = [];
   };
 
+  /** The key values of the rows chosen right now, or null when rows are not tracked by key. */
+  const selectedKeys = (): unknown[] | null => {
+    const key = tableOptions.rowKey;
+    if (!key) return null;
+    return tableState.selectIndex
+      .map(i => (tableState.displayItems[i] as any)?.[key])
+      .filter(v => v !== undefined && v !== null && v !== '');
+  };
+
+  /** Puts the selection back on the rows that carry those keys; rows no longer shown drop out. */
+  const reselect = (keys: unknown[] | null) => {
+    if (!keys) return;
+    const key = tableOptions.rowKey;
+    const next = keys
+      .map(k => tableState.displayItems.findIndex((r: any) => r?.[key] === k))
+      .filter(i => i >= 0);
+    const same =
+      next.length === tableState.selectIndex.length &&
+      next.every((v, i) => v === tableState.selectIndex[i]);
+    if (!same) tableState.selectIndex = next;
+  };
+
   const handleChange = (e: any) => {
+    const keys = selectedKeys();
     tableState.loading = true;
     updatePagination(e);
     applyQueryTags(e);
@@ -147,6 +181,7 @@ export const useToolboxTableModel = <T>() => {
     const endIdx = startIdx + tableOptions.pageSize;
 
     tableState.displayItems = tableState.sortedItems.slice(startIdx, endIdx);
+    reselect(keys);
 
     tableState.loading = false;
   };
